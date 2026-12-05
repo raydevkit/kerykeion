@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Zeroed, so an exported SECONDS cannot put the parent shell's uptime in the skip line.
+SECONDS=0
+
+fail() {
+  echo "pre-push: fix the above, or (docs only) git push --no-verify" >&2
+  exit 1
+}
+
+# Prints the step name and its seconds; returns the step's own exit code.
+step() {
+  local name=$1
+  shift
+  local start=$SECONDS rc=0
+  echo "pre-push: $name"
+  "$@" || rc=$?
+  if (( rc == 0 )); then
+    echo "pre-push: $name passed in $((SECONDS - start))s"
+  else
+    echo "pre-push: $name FAILED in $((SECONDS - start))s (exit $rc)" >&2
+  fi
+  return "$rc"
+}
+
+# Docs: no check reads them, so a push of only these never waits.
+is_docs() {
+  case "$1" in
+    *.md | docs/* | release_notes/* | LICENSE | .github/FUNDING.yml | examples/*.svg | examples/*.png) return 0 ;;
+  esac
+  return 1
+}
+
+root=$(git rev-parse --show-toplevel) || fail
+cd "$root" || fail
+
+python=${PYTHON:-python3}
+list=$(mktemp) || fail
+ref_files=$(mktemp) || fail
+dirty=$(mktemp) || fail
+trap 'rm -f "$list" "$ref_files" "$dirty"' EXIT
+head_commit=$(git rev-parse HEAD) || fail
+not_head=
+refs=0
+
+# stdin: "<local ref> <local sha> <remote ref> <remote sha>", one line per pushed ref
+while read -r local_ref local_sha _remote_ref remote_sha; do
+  # A deleted ref has a local sha of zeros.
+  if [[ "$local_sha" =~ ^0+$ ]]; then continue; fi
+  refs=$((refs + 1))
+
+  : >"$ref_files" || fail
+  if ! [[ "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    base=$remote_sha
+    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+  elif base=$(git merge-base "$local_sha" refs/remotes/origin/master 2>/dev/null); then
+    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+  elif git log --format= --name-only -z --no-renames -m "$local_sha" --not --remotes >>"$ref_files"; then
+    # No base ref (a single-branch clone): the files of the commits no remote has. -m: without it a merge commit lists none.
+    :
+  else
+    # Empty tree: no base is known, so every file counts as changed.
+    base=$(git hash-object -t tree /dev/null)
+    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+  fi
+
+  ref_has_code=false
+  while IFS= read -r -d '' f; do
+    if is_docs "$f"; then continue; fi
+    ref_has_code=true
+  done <"$ref_files"
+
+  # Docs alone never wait, and need no working tree.
+  if [[ "$ref_has_code" == false ]]; then continue; fi
+
+  # The checks read the working tree, so they only say something about a pushed commit that is checked out.
+  pushed_commit=$(git rev-parse "$local_sha^{commit}") || fail
+  if [[ "$pushed_commit" != "$head_commit" ]]; then
+    not_head="${not_head:+$not_head }$local_ref"
+  fi
+  cat "$ref_files" >>"$list" || fail
+done
+
+if (( refs == 0 )); then
+  echo "pre-push: nothing pushed, skipping"
+  exit 0
+fi
+
+if [[ ! -s "$list" ]]; then
+  echo "pre-push: no code changed (docs only), checks skipped in ${SECONDS}s"
+  exit 0
+fi
+
+if [[ -n "$not_head" ]]; then
+  echo "pre-push: $not_head changes code and is not the checked-out commit, and the checks read the working tree. Check it out and push again, or (docs only) git push --no-verify" >&2
+  fail
+fi
+
+if ! command -v "$python" >/dev/null 2>&1; then
+  echo "pre-push: $python (PYTHON) not found, so nothing can be checked. Point PYTHON at a Python 3, or (docs only) git push --no-verify" >&2
+  exit 1
+fi
+
+py_files=()
+package_py_files=()
+while IFS= read -r -d '' f; do
+  case "$f" in
+    kerykeion/*.py) package_py_files+=("$f"); py_files+=("$f") ;;
+    *.py) py_files+=("$f") ;;
+  esac
+done <"$list"
+
+if (( ${#py_files[@]} > 0 )); then
+  # The checks read the working tree: a fix that is only there passes here and is never pushed.
+  git diff --name-only -z HEAD -- "${py_files[@]}" >"$dirty" || fail
+  if [[ -s "$dirty" ]]; then
+    echo "pre-push: uncommitted edits in changed Python files, and the checks read the working tree. Commit or stash them:" >&2
+    tr '\0' '\n' <"$dirty" >&2
+    fail
+  fi
+
+  step "py_compile" "$python" -m py_compile "${py_files[@]}" || fail
+fi
+
+if (( ${#package_py_files[@]} == 0 )); then
+  echo "pre-push: mypy: no changed Python file under kerykeion/, skipped"
+elif command -v mypy >/dev/null 2>&1; then
+  step "mypy" mypy --follow-imports=silent "${package_py_files[@]}" || fail
+else
+  echo "pre-push: mypy not installed, skipped"
+fi
+
+if "$python" -c "import pytest, swisseph, pydantic, scour" >/dev/null 2>&1; then
+  step "pytest" env PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" "$python" -m pytest -q -p no:cacheprovider -o log_cli=false || fail
+else
+  echo "pre-push: pytest or kerykeion deps not installed, tests skipped (pip install pytest pyswisseph pydantic scour requests requests-cache simple-ascii-tables pytz typing_extensions), or point PYTHON at a Python that has them"
+fi

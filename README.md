@@ -563,6 +563,8 @@ You can find auto-generated documentation [here](https://www.kerykeion.net/pydoc
 
 Clone the repository or download the ZIP via the GitHub interface.
 
+Pushes run `.githooks/pre-push` (py_compile, mypy on changed files, the pytest suite when installed); enable with `git config core.hooksPath .githooks`; docs-only pushes skip.
+
 ## Integrating Kerykeion into Your Project
 
 If you would like to incorporate Kerykeion’s astrological features into your application, please reach out via [email](mailto:kerykeion.astrology@gmail.com?subject=Integration%20Request). Whether you need custom features, support, or specialized consulting, I am happy to discuss potential collaborations.
