@@ -7,14 +7,14 @@
 from kerykeion import AstrologicalSubject
 from kerykeion.settings import KerykeionSettingsModel
 from swisseph import difdeg2n
-from typing import Union
-from kerykeion.kr_types.kr_models import AstrologicalSubjectModel
+from typing import Sequence, Union
+from kerykeion.kr_types.kr_models import AstrologicalSubjectModel, CompositeSubjectModel
 from kerykeion.kr_types.kr_literals import Planet, AxialCusps
 from kerykeion.kr_types.settings_models import KerykeionSettingsCelestialPointModel, KerykeionSettingsAspectModel
 
 
 def get_aspect_from_two_points(
-    aspects_settings: list[Union[KerykeionSettingsAspectModel, dict]],
+    aspects_settings: Sequence[Union[KerykeionSettingsAspectModel, dict]],
     point_one: Union[float, int],
     point_two: Union[float, int],
 ):
@@ -22,7 +22,7 @@ def get_aspect_from_two_points(
     Utility function to calculate the aspects between two points.
 
     Args:
-        aspects_settings (list): The aspect settings: models, or dicts with the same keys.
+        aspects_settings (Sequence): The aspect settings: models, or dicts with the same keys.
         point_one (Union[float, int]): First point.
         point_two (Union[float, int]): Second point.
 
@@ -33,18 +33,22 @@ def get_aspect_from_two_points(
     diff = abs(point_one - point_two)
 
     for aid, aspect in enumerate(aspects_settings):
-        if isinstance(aspect, dict):
-            aspect = KerykeionSettingsAspectModel(**aspect)
-
         # TODO: Remove the "degree" element EVERYWHERE!
-        aspect_degree = aspect["degree"]
-        aspect_orb = aspect["orb"]
+        # A dict is read as it is: a partial one, without a color, cannot become a model.
+        if isinstance(aspect, dict):
+            aspect_degree = aspect["degree"]
+            aspect_orb = aspect.get("orb")
+            name = aspect["name"]
+        else:
+            aspect_degree = aspect.degree
+            aspect_orb = aspect.orb
+            name = aspect.name
+
         # An aspect without an orb has no tolerance band, so it can never match.
         if aspect_orb is None:
             continue
 
         if (aspect_degree - aspect_orb) <= int(distance) <= (aspect_degree + aspect_orb):
-            name = aspect["name"]
             aspect_degrees = aspect_degree
             verdict = True
             break
@@ -78,7 +82,7 @@ def planet_id_decoder(planets_settings: list[KerykeionSettingsCelestialPointMode
 
 
 def get_active_points_list(
-    subject: Union[AstrologicalSubject, AstrologicalSubjectModel], settings: Union[KerykeionSettingsModel, dict], active_points: list = []
+    subject: Union[AstrologicalSubject, AstrologicalSubjectModel, CompositeSubjectModel], settings: Union[KerykeionSettingsModel, dict], active_points: list = []
 ) -> list:
     """
     Given an astrological subject and the settings, return a list of the active points.

@@ -270,7 +270,7 @@ class KerykeionChartSVG:
             if self.chart_type == "Transit":
                 synastry_aspects_instance = SynastryAspects(
                     self.t_user,
-                    self.subject,
+                    self.user,
                     new_settings_file=self.new_settings_file,
                     active_points=active_points,
                     active_aspects=active_aspects,
@@ -804,7 +804,11 @@ class KerykeionChartSVG:
             longitude = convert_longitude_coordinate_to_string(self.composite_user.first_subject.lng, self.language_settings["east_letter"], self.language_settings["west_letter"])
             template_dict["top_left_2"] = f"{latitude} {longitude}"
         else:
-            dt = datetime.fromisoformat(self.subject.iso_formatted_local_datetime)
+            # A composite has no datetime of its own, so its first subject's is shown, as in the Composite chart's top block.
+            user = self.user
+            if isinstance(user, CompositeSubjectModel):
+                user = user.first_subject
+            dt = datetime.fromisoformat(user.iso_formatted_local_datetime)
             custom_format = dt.strftime('%Y-%m-%d %H:%M [%z]')
             custom_format = custom_format[:-3] + ':' + custom_format[-3:]
             template_dict["top_left_2"] = f"{custom_format}"

@@ -195,6 +195,7 @@ class EphemerisDataFactory:
             chart_drawing = subjects[0].draw_chart()
         """
         subjects_list: List[AstrologicalSubject] = []
+        models_list: List[AstrologicalSubjectModel] = []
         for date in self.dates_list:
             subject = AstrologicalSubject(
                 year=date.year,
@@ -215,12 +216,13 @@ class EphemerisDataFactory:
                 perspective_type=self.perspective_type,
                 is_dst=self.is_dst,
             )
-            subjects_list.append(subject)
+            # Each model is built here, so a long range never holds every subject and every model at once.
+            if as_model:
+                models_list.append(subject.model())
+            else:
+                subjects_list.append(subject)
 
-        if as_model:
-            return [subject.model() for subject in subjects_list]
-
-        return subjects_list
+        return models_list if as_model else subjects_list
 
 
 if "__main__" == __name__:

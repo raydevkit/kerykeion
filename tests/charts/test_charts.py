@@ -90,6 +90,11 @@ class TestCharts:
             "John Lennon - Transit Chart.svg", KerykeionChartSVG(self.first_subject, "Transit", self.second_subject).makeTemplate()
         )
 
+    def test_transit_chart_with_composite_first_subject(self):
+        # A composite first subject is bound as composite_user, not subject, which the Transit code used to read.
+        composite = CompositeSubjectFactory(self.angelina_jolie, self.brad_pit).get_midpoint_composite_subject_model()
+        KerykeionChartSVG(composite, "Transit", self.second_subject).makeTemplate()
+
     def test_external_natal_chart(self):
         self._compare_chart_svg("John Lennon - ExternalNatal Chart.svg", KerykeionChartSVG(self.first_subject, "ExternalNatal").makeTemplate())
 

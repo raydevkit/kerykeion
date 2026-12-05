@@ -40,7 +40,8 @@ list=$(mktemp) || fail
 ref_files=$(mktemp) || fail
 dirty=$(mktemp) || fail
 trap 'rm -f "$list" "$ref_files" "$dirty"' EXIT
-head_commit=$(git rev-parse HEAD) || fail
+# Resolved on the first code ref: HEAD does not exist in a repo with no local commit, which can still push docs or a deletion.
+head_commit=
 not_head=
 refs=0
 
@@ -51,18 +52,19 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   refs=$((refs + 1))
 
   : >"$ref_files" || fail
+  # --no-renames: a rename lists its old and its new path, so a .py renamed to .md still counts as code.
   if ! [[ "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base=$remote_sha
-    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   elif base=$(git merge-base "$local_sha" refs/remotes/origin/master 2>/dev/null); then
-    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   elif git log --format= --name-only -z --no-renames -m "$local_sha" --not --remotes >>"$ref_files"; then
     # No base ref (a single-branch clone): the files of the commits no remote has. -m: without it a merge commit lists none.
     :
   else
     # Empty tree: no base is known, so every file counts as changed.
     base=$(git hash-object -t tree /dev/null)
-    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   fi
 
   ref_has_code=false
@@ -75,6 +77,9 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   if [[ "$ref_has_code" == false ]]; then continue; fi
 
   # The checks read the working tree, so they only say something about a pushed commit that is checked out.
+  if [[ -z "$head_commit" ]]; then
+    head_commit=$(git rev-parse --verify --quiet HEAD) || head_commit=none
+  fi
   pushed_commit=$(git rev-parse "$local_sha^{commit}") || fail
   if [[ "$pushed_commit" != "$head_commit" ]]; then
     not_head="${not_head:+$not_head }$local_ref"
@@ -98,10 +103,15 @@ if [[ -n "$not_head" ]]; then
 fi
 
 # The checks read the working tree: an edit or a new file that is only there passes here and is never pushed.
-git status --porcelain --untracked-files=all -- '*.py' >"$dirty" || fail
-if [[ -s "$dirty" ]]; then
-  echo "pre-push: uncommitted or untracked Python files, and the checks read the working tree. Commit or stash them:" >&2
-  cat "$dirty" >&2
+# -z and --no-renames: one unquoted path per record, and no second record for a rename.
+git status --porcelain -z --no-renames --untracked-files=all >"$dirty" || fail
+dirty_entries=()
+while IFS= read -r -d '' entry; do
+  is_docs "${entry:3}" || dirty_entries+=("$entry")
+done <"$dirty"
+if (( ${#dirty_entries[@]} > 0 )); then
+  echo "pre-push: uncommitted or untracked files that are not docs, and the checks read the working tree. Commit or stash them:" >&2
+  printf '%s\n' "${dirty_entries[@]}" >&2
   fail
 fi
 
@@ -110,6 +120,8 @@ if ! command -v "$python" >/dev/null 2>&1; then
   exit 1
 fi
 
+# The same change pushed as a branch and as a tag lists its files twice, and mypy rejects a module given twice.
+LC_ALL=C sort -zu -o "$list" "$list" || fail
 py_files=()
 package_py_files=()
 while IFS= read -r -d '' f; do
