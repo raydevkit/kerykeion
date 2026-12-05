@@ -53,19 +53,19 @@ class TestUtilities:
     def test_is_point_between_with_exception(self):
         with pytest.raises(KerykeionException) as ex:
             is_point_between(5, 200, 15)
-            assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
-        
-        with pytest.raises(KerykeionException) as ex:    
+        assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
+
+        with pytest.raises(KerykeionException) as ex:
             is_point_between(250, 200, 15)
-            assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
-           
-        with pytest.raises(KerykeionException) as ex: 
+        assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
+
+        with pytest.raises(KerykeionException) as ex:
             is_point_between(0, 180.1, 15)
-            assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
-            
-        with pytest.raises(KerykeionException) as ex: 
+        assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
+
+        with pytest.raises(KerykeionException) as ex:
             is_point_between(359.9, 180, 15)
-            assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
+        assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
 
 
 def test_calculate_moon_phase_boundaries():

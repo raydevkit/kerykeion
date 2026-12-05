@@ -53,16 +53,16 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   : >"$ref_files" || fail
   if ! [[ "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base=$remote_sha
-    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   elif base=$(git merge-base "$local_sha" refs/remotes/origin/master 2>/dev/null); then
-    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   elif git log --format= --name-only -z --no-renames -m "$local_sha" --not --remotes >>"$ref_files"; then
     # No base ref (a single-branch clone): the files of the commits no remote has. -m: without it a merge commit lists none.
     :
   else
     # Empty tree: no base is known, so every file counts as changed.
     base=$(git hash-object -t tree /dev/null)
-    git diff --name-only -z --diff-filter=ACMR "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
   fi
 
   ref_has_code=false
@@ -97,6 +97,14 @@ if [[ -n "$not_head" ]]; then
   fail
 fi
 
+# The checks read the working tree: an edit or a new file that is only there passes here and is never pushed.
+git status --porcelain --untracked-files=all -- '*.py' >"$dirty" || fail
+if [[ -s "$dirty" ]]; then
+  echo "pre-push: uncommitted or untracked Python files, and the checks read the working tree. Commit or stash them:" >&2
+  cat "$dirty" >&2
+  fail
+fi
+
 if ! command -v "$python" >/dev/null 2>&1; then
   echo "pre-push: $python (PYTHON) not found, so nothing can be checked. Point PYTHON at a Python 3, or (docs only) git push --no-verify" >&2
   exit 1
@@ -105,6 +113,8 @@ fi
 py_files=()
 package_py_files=()
 while IFS= read -r -d '' f; do
+  # A deleted file still counts as code, but has nothing left to compile or type-check.
+  [[ -e "$f" ]] || continue
   case "$f" in
     kerykeion/*.py) package_py_files+=("$f"); py_files+=("$f") ;;
     *.py) py_files+=("$f") ;;
@@ -112,19 +122,13 @@ while IFS= read -r -d '' f; do
 done <"$list"
 
 if (( ${#py_files[@]} > 0 )); then
-  # The checks read the working tree: a fix that is only there passes here and is never pushed.
-  git diff --name-only -z HEAD -- "${py_files[@]}" >"$dirty" || fail
-  if [[ -s "$dirty" ]]; then
-    echo "pre-push: uncommitted edits in changed Python files, and the checks read the working tree. Commit or stash them:" >&2
-    tr '\0' '\n' <"$dirty" >&2
-    fail
-  fi
-
   step "py_compile" "$python" -m py_compile "${py_files[@]}" || fail
 fi
 
 if (( ${#package_py_files[@]} == 0 )); then
   echo "pre-push: mypy: no changed Python file under kerykeion/, skipped"
+elif "$python" -c "import mypy" >/dev/null 2>&1; then
+  step "mypy" "$python" -m mypy --follow-imports=silent "${package_py_files[@]}" || fail
 elif command -v mypy >/dev/null 2>&1; then
   step "mypy" mypy --follow-imports=silent "${package_py_files[@]}" || fail
 else
