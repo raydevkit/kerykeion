@@ -69,7 +69,7 @@ class FetchGeonames:
             return {}
 
         if hasattr(response, "from_cache"):
-            timezone_data["from_tz_cache"] = response.from_cache  # type: ignore
+            timezone_data["from_tz_cache"] = response.from_cache
 
         return timezone_data
 
@@ -80,7 +80,7 @@ class FetchGeonames:
         # Dictionary that will be returned:
         city_data_whitout_tz = {}
 
-        params = {
+        params: dict[str, Union[str, int, list[str]]] = {
             "q": city_name,
             "country": country_code,
             "username": self.username,
@@ -112,7 +112,7 @@ class FetchGeonames:
             return {}
 
         if hasattr(response, "from_cache"):
-            city_data_whitout_tz["from_country_cache"] = response.from_cache  # type: ignore
+            city_data_whitout_tz["from_country_cache"] = response.from_cache
 
         return city_data_whitout_tz
 

@@ -2,6 +2,7 @@ from kerykeion import (
     AstrologicalSubject,
     NatalAspects,
 )
+from kerykeion.aspects.aspects_utils import get_aspect_from_two_points
 from pytest import approx
 
 from .expected_natal_aspects import EXPECTED_ALL_ASPECTS, EXPECTED_RELEVANT_ASPECTS
@@ -36,6 +37,15 @@ class TestNatalAspects:
             assert self.subject_relevant_aspects[i]["diff"] == approx(aspect["diff"], abs=1e-2)
             assert self.subject_relevant_aspects[i]["p1"] == aspect["p1"]
             assert self.subject_relevant_aspects[i]["p2"] == aspect["p2"]
+
+    def test_aspect_without_an_orb_never_matches(self):
+        aspects_settings = [
+            {"degree": 0, "name": "conjunction", "color": "#000000", "orb": 10},
+            {"degree": 60, "name": "sextile", "color": "#000000", "orb": None},
+        ]
+
+        assert get_aspect_from_two_points(aspects_settings, 10, 12)["name"] == "conjunction"
+        assert get_aspect_from_two_points(aspects_settings, 10, 70)["verdict"] is False
 
 
 

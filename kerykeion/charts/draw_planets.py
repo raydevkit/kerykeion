@@ -1,5 +1,3 @@
-# type: ignore
-
 from kerykeion.charts.charts_utils import degreeDiff, sliceToX, sliceToY, convert_decimal_to_degree_string
 from kerykeion.kr_types import KerykeionException, ChartType, KerykeionPointModel
 from kerykeion.kr_types.settings_models import KerykeionSettingsCelestialPointModel
@@ -18,7 +16,7 @@ def draw_planets(
     main_subject_seventh_house_degree_ut: Union[int, float],
     chart_type: ChartType,
     second_subject_available_kerykeion_celestial_points: Union[list[KerykeionPointModel], None] = None,
-):
+) -> str:
     """
     Draws the planets on a chart based on the provided parameters.
 
@@ -41,9 +39,11 @@ def draw_planets(
     """
     TRANSIT_RING_EXCLUDE_POINTS_NAMES = get_args(Houses)
 
+    second_subject_points: list[KerykeionPointModel] = []
     if chart_type == "Transit" or chart_type == "Synastry":
         if second_subject_available_kerykeion_celestial_points is None:
             raise KerykeionException("Second subject is required for Transit or Synastry charts")
+        second_subject_points = second_subject_available_kerykeion_celestial_points
 
     # Make a list for the absolute degrees of the points of the graphic.
     points_deg_ut = []
@@ -58,16 +58,15 @@ def draw_planets(
     if chart_type == "Transit" or chart_type == "Synastry":
         # Make a list for the absolute degrees of the points of the graphic.
         t_points_deg_ut = []
-        for planet in second_subject_available_kerykeion_celestial_points:
+        for planet in second_subject_points:
             t_points_deg_ut.append(planet.abs_pos)
 
         # Make a list of the relative degrees of the points in the graphic.
         t_points_deg = []
-        for planet in second_subject_available_kerykeion_celestial_points:
+        for planet in second_subject_points:
             t_points_deg.append(planet.position)
 
     planets_degut = {}
-    diff = range(len(available_planets_setting))
 
     for i in range(len(available_planets_setting)):
         # list of planets sorted by degree
@@ -87,9 +86,9 @@ def draw_planets(
     keys.sort()
     switch = 0
 
-    planets_degrouped = {}
-    groups = []
-    planets_by_pos = list(range(len(planets_degut)))
+    # A group is a run of neighbouring planets; each entry is (rank, distance to the previous, distance to the next).
+    groups: list[list[tuple[int, float, float]]] = []
+    planets_by_pos: list[tuple[int, float, float]] = [(0, 0.0, 0.0)] * len(planets_degut)
     planet_drange = 3.4
     # get groups closely together
     group_open = False
@@ -107,26 +106,23 @@ def draw_planets(
             next = points_deg_ut[planets_degut[keys[e + 1]]]
         diffa = degreeDiff(prev, points_deg_ut[i])
         diffb = degreeDiff(next, points_deg_ut[i])
-        planets_by_pos[e] = [i, diffa, diffb]
+        planets_by_pos[e] = (i, diffa, diffb)
 
         logging.debug(f'{available_planets_setting[i]["label"]}, {diffa}, {diffb}')
 
         if diffb < planet_drange:
             if group_open:
-                groups[-1].append([e, diffa, diffb, available_planets_setting[planets_degut[keys[e]]]["label"]])
+                groups[-1].append((e, diffa, diffb))
             else:
                 group_open = True
                 groups.append([])
-                groups[-1].append([e, diffa, diffb, available_planets_setting[planets_degut[keys[e]]]["label"]])
+                groups[-1].append((e, diffa, diffb))
         else:
             if group_open:
-                groups[-1].append([e, diffa, diffb, available_planets_setting[planets_degut[keys[e]]]["label"]])
+                groups[-1].append((e, diffa, diffb))
             group_open = False
 
-    def zero(x):
-        return 0
-
-    planets_delta = list(map(zero, range(len(available_planets_setting))))
+    planets_delta = [0.0] * len(available_planets_setting)
 
     # print groups
     # print planets_by_pos
@@ -225,8 +221,6 @@ def draw_planets(
                 rplanet = 94 - bmin
                 switch = 1
 
-        rtext = 45
-
         offset = (int(main_subject_seventh_house_degree_ut) / -1) + int(points_deg_ut[i] + planets_delta[e])
         trueoffset = (int(main_subject_seventh_house_degree_ut) / -1) + int(points_deg_ut[i])
 
@@ -268,7 +262,7 @@ def draw_planets(
 
     # make transit degut and display planets
     if chart_type == "Transit" or chart_type == "Synastry":
-        group_offset = {}
+        group_offset: dict[int, float] = {}
         t_planets_degut = {}
         list_range = len(available_planets_setting)
 
@@ -283,7 +277,7 @@ def draw_planets(
         t_keys.sort()
 
         # grab closely grouped planets
-        groups = []
+        transit_groups: list[list[int]] = []
         in_group = False
         for e in range(len(t_keys)):
             i_a = t_planets_degut[t_keys[e]]
@@ -292,32 +286,32 @@ def draw_planets(
             else:
                 i_b = t_planets_degut[t_keys[e + 1]]
 
-            a = t_points_deg_ut[i_a]
-            b = t_points_deg_ut[i_b]
-            diff = degreeDiff(a, b)
-            if diff <= 2.5:
+            pos_a = t_points_deg_ut[i_a]
+            pos_b = t_points_deg_ut[i_b]
+            distance = degreeDiff(pos_a, pos_b)
+            if distance <= 2.5:
                 if in_group:
-                    groups[-1].append(i_b)
+                    transit_groups[-1].append(i_b)
                 else:
-                    groups.append([i_a])
-                    groups[-1].append(i_b)
+                    transit_groups.append([i_a])
+                    transit_groups[-1].append(i_b)
                     in_group = True
             else:
                 in_group = False
         # loop groups and set degrees display adjustment
-        for i in range(len(groups)):
-            if len(groups[i]) == 2:
-                group_offset[groups[i][0]] = -1.0
-                group_offset[groups[i][1]] = 1.0
-            elif len(groups[i]) == 3:
-                group_offset[groups[i][0]] = -1.5
-                group_offset[groups[i][1]] = 0
-                group_offset[groups[i][2]] = 1.5
-            elif len(groups[i]) == 4:
-                group_offset[groups[i][0]] = -2.0
-                group_offset[groups[i][1]] = -1.0
-                group_offset[groups[i][2]] = 1.0
-                group_offset[groups[i][3]] = 2.0
+        for i in range(len(transit_groups)):
+            if len(transit_groups[i]) == 2:
+                group_offset[transit_groups[i][0]] = -1.0
+                group_offset[transit_groups[i][1]] = 1.0
+            elif len(transit_groups[i]) == 3:
+                group_offset[transit_groups[i][0]] = -1.5
+                group_offset[transit_groups[i][1]] = 0
+                group_offset[transit_groups[i][2]] = 1.5
+            elif len(transit_groups[i]) == 4:
+                group_offset[transit_groups[i][0]] = -2.0
+                group_offset[transit_groups[i][1]] = -1.0
+                group_offset[transit_groups[i][2]] = 1.0
+                group_offset[transit_groups[i][3]] = 2.0
 
         switch = 0
 

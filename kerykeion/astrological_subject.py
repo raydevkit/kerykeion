@@ -532,7 +532,7 @@ class AstrologicalSubject:
         ]
 
         # AxialCusps
-        point_type: PointType = "AxialCusps"
+        point_type = "AxialCusps"
 
         # Calculate ascendant and medium coeli
         self.ascendant = get_kerykeion_point_from_degree(_ascmc[0], "Ascendant", point_type=point_type)

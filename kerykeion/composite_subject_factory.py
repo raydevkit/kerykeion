@@ -50,12 +50,8 @@ class CompositeSubjectFactory:
         self.composite_chart_type = "Midpoint"
 
         # Subjects
-        if isinstance(first_subject, AstrologicalSubject) or isinstance(first_subject, AstrologicalSubjectModel):
-            self.first_subject = first_subject.model() # type: ignore
-            self.second_subject = second_subject.model() # type: ignore
-        else:
-            self.first_subject = first_subject
-            self.second_subject = second_subject
+        self.first_subject = first_subject.model() if isinstance(first_subject, AstrologicalSubject) else first_subject
+        self.second_subject = second_subject.model() if isinstance(second_subject, AstrologicalSubject) else second_subject
 
         # Name
         if chart_name is None:

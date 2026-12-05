@@ -14,7 +14,7 @@ from kerykeion.kr_types.settings_models import KerykeionSettingsCelestialPointMo
 
 
 def get_aspect_from_two_points(
-    aspects_settings: Union[list[KerykeionSettingsAspectModel], list[dict]],
+    aspects_settings: list[Union[KerykeionSettingsAspectModel, dict]],
     point_one: Union[float, int],
     point_two: Union[float, int],
 ):
@@ -22,7 +22,7 @@ def get_aspect_from_two_points(
     Utility function to calculate the aspects between two points.
 
     Args:
-        aspects_settings (dict): Dictionary containing aspect settings.
+        aspects_settings (list): The aspect settings: models, or dicts with the same keys.
         point_one (Union[float, int]): First point.
         point_two (Union[float, int]): Second point.
 
@@ -33,12 +33,18 @@ def get_aspect_from_two_points(
     diff = abs(point_one - point_two)
 
     for aid, aspect in enumerate(aspects_settings):
+        if isinstance(aspect, dict):
+            aspect = KerykeionSettingsAspectModel(**aspect)
+
         # TODO: Remove the "degree" element EVERYWHERE!
-        aspect_degree = aspect["degree"] # type: ignore
-        aspect_orb = aspect["orb"] # type: ignore
+        aspect_degree = aspect["degree"]
+        aspect_orb = aspect["orb"]
+        # An aspect without an orb has no tolerance band, so it can never match.
+        if aspect_orb is None:
+            continue
 
         if (aspect_degree - aspect_orb) <= int(distance) <= (aspect_degree + aspect_orb):
-            name = aspect["name"] # type: ignore
+            name = aspect["name"]
             aspect_degrees = aspect_degree
             verdict = True
             break

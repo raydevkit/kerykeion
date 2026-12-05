@@ -1,5 +1,5 @@
 from kerykeion import KerykeionException
-from kerykeion.utilities import is_point_between
+from kerykeion.utilities import calculate_moon_phase, is_point_between
 import pytest
 
 
@@ -66,3 +66,14 @@ class TestUtilities:
         with pytest.raises(KerykeionException) as ex: 
             is_point_between(359.9, 180, 15)
             assert str(ex.value).startswith("The angle between start and end point is not allowed to exceed 180°")
+
+
+def test_calculate_moon_phase_boundaries():
+    # The sun phase steps up at each degree of its table, that degree included.
+    assert calculate_moon_phase(30, 0).sun_phase == 2
+    assert calculate_moon_phase(29.999, 0).sun_phase == 1
+    assert calculate_moon_phase(0, 0).sun_phase == 1
+    assert calculate_moon_phase(359.999, 0).sun_phase == 28
+
+    # The degrees between the sun and the moon are counted anti-clockwise, from the sun.
+    assert calculate_moon_phase(5, 355).degrees_between_s_m == 10

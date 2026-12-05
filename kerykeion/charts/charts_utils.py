@@ -3,7 +3,11 @@ import datetime
 from kerykeion.kr_types import KerykeionException, ChartType
 from typing import Union, Literal
 from kerykeion.kr_types.kr_models import AspectModel, KerykeionPointModel
-from kerykeion.kr_types.settings_models import KerykeionLanguageCelestialPointModel, KerykeionSettingsAspectModel
+from kerykeion.kr_types.settings_models import (
+    KerykeionLanguageCelestialPointModel,
+    KerykeionSettingsAspectModel,
+    KerykeionSettingsCelestialPointModel,
+)
 
 
 def get_decoded_kerykeion_celestial_point_name(input_planet_name: str, celestial_point_language: KerykeionLanguageCelestialPointModel) -> str:
@@ -656,9 +660,9 @@ def draw_houses_cusps_and_text_number(
 
 def draw_transit_aspect_list(
     grid_title: str,
-    aspects_list: Union[list[AspectModel], list[dict]],
-    celestial_point_language: Union[KerykeionLanguageCelestialPointModel, dict],
-    aspects_settings: Union[KerykeionSettingsAspectModel, dict],
+    aspects_list: list[Union[AspectModel, dict]],
+    celestial_point_language: list[KerykeionSettingsCelestialPointModel],
+    aspects_settings: list[KerykeionSettingsAspectModel],
 ) -> str:
     """
     Generates the SVG output for the aspect transit grid.
@@ -666,22 +670,15 @@ def draw_transit_aspect_list(
     Parameters:
     - grid_title: Title of the grid.
     - aspects_list: List of aspects.
-    - planets_labels: Dictionary containing the planet labels.
-    - aspects_settings: Dictionary containing the aspect settings.
+    - celestial_point_language: The celestial points settings, indexed by the id of each aspect's points.
+    - aspects_settings: The aspect settings, one for every aspect name.
 
     Returns:
     - A string containing the SVG path data for the aspect transit grid.
     """
 
-    if isinstance(celestial_point_language, dict):
-        celestial_point_language = KerykeionLanguageCelestialPointModel(**celestial_point_language)
-
-    if isinstance(aspects_settings, dict):
-        aspects_settings = KerykeionSettingsAspectModel(**aspects_settings)
-
     # If not instance of AspectModel, convert to AspectModel
-    if isinstance(aspects_list[0], dict):
-        aspects_list = [AspectModel(**aspect) for aspect in aspects_list] # type: ignore
+    aspects_list = [AspectModel(**aspect) if isinstance(aspect, dict) else aspect for aspect in aspects_list]
 
     line = 0
     nl = 0
@@ -720,7 +717,7 @@ def draw_transit_aspect_list(
         # aspect symbol
         # TODO: Remove the "degree" element EVERYWHERE!
         aspect_name = aspects_list[i]["aspect"]
-        id_value = next((a["degree"] for a in aspects_settings if a["name"] == aspect_name), None) # type: ignore
+        id_value = next((a["degree"] for a in aspects_settings if a["name"] == aspect_name), None)
         inner_path += f'<use  x="15" y="0" xlink:href="#orb{id_value}" />'
 
         # second planet symbol
@@ -828,6 +825,8 @@ def draw_house_grid(
     if chart_type in ["Synastry", "Transit"] and secondary_subject_houses_list is None:
         raise KerykeionException("secondary_houses is None")
 
+    secondary_houses = secondary_subject_houses_list or []
+
     svg_output = '<g transform="translate(650,-20)">'
 
     line_increment = 10
@@ -849,7 +848,7 @@ def draw_house_grid(
         svg_output += '<g transform="translate(910, -20)">'
         line_increment = 10
 
-        for i, house in enumerate(secondary_subject_houses_list): # type: ignore
+        for i, house in enumerate(secondary_houses):
             cusp_number = f"&#160;&#160;{i + 1}" if i < 9 else str(i + 1)
             svg_output += (
                 f'<g transform="translate(0,{line_increment})">'

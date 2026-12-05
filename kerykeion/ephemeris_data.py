@@ -1,10 +1,17 @@
 from kerykeion import AstrologicalSubject
 from kerykeion.utilities import get_houses_list, get_available_astrological_points_list
 from kerykeion.astrological_subject import DEFAULT_HOUSES_SYSTEM_IDENTIFIER, DEFAULT_PERSPECTIVE_TYPE, DEFAULT_ZODIAC_TYPE
-from kerykeion.kr_types import EphemerisDictModel
-from kerykeion.kr_types import SiderealMode, HousesSystemIdentifier, PerspectiveType, ZodiacType
+from kerykeion.kr_types import (
+    AstrologicalSubjectModel,
+    EphemerisDict,
+    EphemerisDictModel,
+    HousesSystemIdentifier,
+    PerspectiveType,
+    SiderealMode,
+    ZodiacType,
+)
 from datetime import datetime, timedelta
-from typing import Literal, Union, List
+from typing import Literal, Union, List, overload
 import logging
 
 
@@ -101,7 +108,13 @@ class EphemerisDataFactory:
         if len(self.dates_list) > 1000:
             logging.warning(f"Large number of dates: {len(self.dates_list)}. The calculation may take a while.")
 
-    def get_ephemeris_data(self, as_model: bool = False) -> list:
+    @overload
+    def get_ephemeris_data(self, as_model: Literal[False] = ...) -> list[EphemerisDict]: ...
+
+    @overload
+    def get_ephemeris_data(self, as_model: Literal[True]) -> list[EphemerisDictModel]: ...
+
+    def get_ephemeris_data(self, as_model: bool = False) -> Union[list[EphemerisDict], list[EphemerisDictModel]]:
         """
         Generate ephemeris data for the specified date range.
         The data is structured as a list of dictionaries, where each dictionary contains the date, planets, and houses data.
@@ -121,7 +134,7 @@ class EphemerisDataFactory:
         Returns:
         - list: A list of dictionaries representing the ephemeris data. If as_model is True, a list of EphemerisDictModel instances is returned.
         """
-        ephemeris_data_list = []
+        ephemeris_data_list: list[EphemerisDict] = []
         for date in self.dates_list:
             subject = AstrologicalSubject(
                 year=date.year,
@@ -153,7 +166,15 @@ class EphemerisDataFactory:
 
         return ephemeris_data_list
 
-    def get_ephemeris_data_as_astrological_subjects(self, as_model: bool = False) -> List[AstrologicalSubject]:
+    @overload
+    def get_ephemeris_data_as_astrological_subjects(self, as_model: Literal[False] = ...) -> List[AstrologicalSubject]: ...
+
+    @overload
+    def get_ephemeris_data_as_astrological_subjects(self, as_model: Literal[True]) -> List[AstrologicalSubjectModel]: ...
+
+    def get_ephemeris_data_as_astrological_subjects(
+        self, as_model: bool = False
+    ) -> Union[List[AstrologicalSubject], List[AstrologicalSubjectModel]]:
         """
         Generate ephemeris data for the specified date range as AstrologicalSubject instances.
 
@@ -173,7 +194,7 @@ class EphemerisDataFactory:
             all_points = subjects[0].get_all_points()
             chart_drawing = subjects[0].draw_chart()
         """
-        subjects_list = []
+        subjects_list: List[AstrologicalSubject] = []
         for date in self.dates_list:
             subject = AstrologicalSubject(
                 year=date.year,
@@ -194,11 +215,10 @@ class EphemerisDataFactory:
                 perspective_type=self.perspective_type,
                 is_dst=self.is_dst,
             )
+            subjects_list.append(subject)
 
-            if as_model:
-                subjects_list.append(subject.model())
-            else:
-                subjects_list.append(subject)
+        if as_model:
+            return [subject.model() for subject in subjects_list]
 
         return subjects_list
 

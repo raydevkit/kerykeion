@@ -161,6 +161,12 @@ class AstrologicalSubjectModel(SubscriptableBaseModel):
     """Lunar phase model"""
 
 
+class EphemerisDict(TypedDict):
+    date: str
+    planets: list[KerykeionPointModel]
+    houses: list[KerykeionPointModel]
+
+
 class EphemerisDictModel(SubscriptableBaseModel):
     date: str
     planets: list[KerykeionPointModel]
