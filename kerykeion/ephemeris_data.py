@@ -114,6 +114,9 @@ class EphemerisDataFactory:
     @overload
     def get_ephemeris_data(self, as_model: Literal[True]) -> list[EphemerisDictModel]: ...
 
+    @overload
+    def get_ephemeris_data(self, as_model: bool = ...) -> Union[list[EphemerisDict], list[EphemerisDictModel]]: ...
+
     def get_ephemeris_data(self, as_model: bool = False) -> Union[list[EphemerisDict], list[EphemerisDictModel]]:
         """
         Generate ephemeris data for the specified date range.
@@ -171,6 +174,9 @@ class EphemerisDataFactory:
 
     @overload
     def get_ephemeris_data_as_astrological_subjects(self, as_model: Literal[True]) -> List[AstrologicalSubjectModel]: ...
+
+    @overload
+    def get_ephemeris_data_as_astrological_subjects(self, as_model: bool = ...) -> Union[List[AstrologicalSubject], List[AstrologicalSubjectModel]]: ...
 
     def get_ephemeris_data_as_astrological_subjects(
         self, as_model: bool = False

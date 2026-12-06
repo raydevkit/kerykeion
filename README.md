@@ -563,7 +563,9 @@ You can find auto-generated documentation [here](https://www.kerykeion.net/pydoc
 
 Clone the repository or download the ZIP via the GitHub interface.
 
-Pushes run `.githooks/pre-push` (py_compile, mypy on changed files, the pytest suite when installed); enable with `git config core.hooksPath .githooks`; docs-only pushes skip.
+Pushes run `.githooks/pre-push` (py_compile, mypy on the whole package, the pytest suite); enable with `git config core.hooksPath .githooks`; docs-only pushes skip.
+
+The hook checks with `python3`, or with the Python named by `PYTHON`: point `PYTHON` at a venv that has the dependencies installed (a push fails when the tests cannot run), or set `KERYKEION_HOOK_SKIP_TESTS=1` to push without running the tests.
 
 ## Integrating Kerykeion into Your Project
 

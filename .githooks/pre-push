@@ -55,16 +55,16 @@ while read -r local_ref local_sha _remote_ref remote_sha; do
   # --no-renames: a rename lists its old and its new path, so a .py renamed to .md still counts as code.
   if ! [[ "$remote_sha" =~ ^0+$ ]] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     base=$remote_sha
-    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRDT "$base" "$local_sha" >>"$ref_files" || fail
   elif base=$(git merge-base "$local_sha" refs/remotes/origin/master 2>/dev/null); then
-    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRDT "$base" "$local_sha" >>"$ref_files" || fail
   elif git log --format= --name-only -z --no-renames -m "$local_sha" --not --remotes >>"$ref_files"; then
     # No base ref (a single-branch clone): the files of the commits no remote has. -m: without it a merge commit lists none.
     :
   else
     # Empty tree: no base is known, so every file counts as changed.
     base=$(git hash-object -t tree /dev/null)
-    git diff --name-only -z --no-renames --diff-filter=ACMRD "$base" "$local_sha" >>"$ref_files" || fail
+    git diff --name-only -z --no-renames --diff-filter=ACMRDT "$base" "$local_sha" >>"$ref_files" || fail
   fi
 
   ref_has_code=false
@@ -120,15 +120,13 @@ if ! command -v "$python" >/dev/null 2>&1; then
   exit 1
 fi
 
-# The same change pushed as a branch and as a tag lists its files twice, and mypy rejects a module given twice.
+# The same change pushed as a branch and as a tag lists its files twice.
 LC_ALL=C sort -zu -o "$list" "$list" || fail
 py_files=()
-package_py_files=()
 while IFS= read -r -d '' f; do
   # A deleted file still counts as code, but has nothing left to compile or type-check.
-  [[ -e "$f" ]] || continue
+  [[ -e "$f" || -L "$f" ]] || continue
   case "$f" in
-    kerykeion/*.py) package_py_files+=("$f"); py_files+=("$f") ;;
     *.py) py_files+=("$f") ;;
   esac
 done <"$list"
@@ -137,18 +135,19 @@ if (( ${#py_files[@]} > 0 )); then
   step "py_compile" "$python" -m py_compile "${py_files[@]}" || fail
 fi
 
-if (( ${#package_py_files[@]} == 0 )); then
-  echo "pre-push: mypy: no changed Python file under kerykeion/, skipped"
-elif "$python" -c "import mypy" >/dev/null 2>&1; then
-  step "mypy" "$python" -m mypy --follow-imports=silent "${package_py_files[@]}" || fail
+if "$python" -c "import mypy" >/dev/null 2>&1; then
+  step "mypy" "$python" -m mypy || fail
 elif command -v mypy >/dev/null 2>&1; then
-  step "mypy" mypy --follow-imports=silent "${package_py_files[@]}" || fail
+  step "mypy" mypy || fail
 else
   echo "pre-push: mypy not installed, skipped"
 fi
 
-if "$python" -c "import pytest, swisseph, pydantic, scour" >/dev/null 2>&1; then
+if [[ "${KERYKEION_HOOK_SKIP_TESTS:-}" == 1 ]]; then
+  echo "pre-push: warning: KERYKEION_HOOK_SKIP_TESTS=1, the tests did not run" >&2
+elif "$python" -c "import pytest, swisseph, pydantic, scour" >/dev/null 2>&1; then
   step "pytest" env PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}" "$python" -m pytest -q -p no:cacheprovider -o log_cli=false || fail
 else
-  echo "pre-push: pytest or kerykeion deps not installed, tests skipped (pip install pytest pyswisseph pydantic scour requests requests-cache simple-ascii-tables pytz typing_extensions), or point PYTHON at a Python that has them"
+  echo "pre-push: $python (PYTHON) has no pytest or kerykeion deps, so the tests cannot run. Set PYTHON to the Python of a venv that has them (pip install pytest pyswisseph pydantic scour requests requests-cache simple-ascii-tables pytz typing_extensions), or set KERYKEION_HOOK_SKIP_TESTS=1 to push without the tests" >&2
+  exit 1
 fi
