@@ -1,16 +1,24 @@
 from pathlib import Path
-from kerykeion import AstrologicalSubject, KerykeionChartSVG, CompositeSubjectFactory
+
+import pytest
+from kerykeion import AstrologicalSubject, KerykeionChartSVG, CompositeSubjectFactory, KerykeionException
 from .compare_svg_lines import compare_svg_lines
 
 
 class TestCharts:
+    # The expected SVGs carry full-precision ephemeris numbers, so they are regenerated, never edited by hand:
+    # set True, run this file, set it back to False.
     WRITE_TO_FILE = False
     SVG_DIR = Path(__file__).parent / 'svg'
 
     def _compare_chart_svg(self, file_name, chart_svg):
         chart_svg_lines = chart_svg.splitlines()
 
-        with open(self.SVG_DIR / file_name, "r") as f:
+        if self.WRITE_TO_FILE:
+            with open(self.SVG_DIR / file_name, "w", encoding="utf-8") as f:
+                f.write(chart_svg)
+
+        with open(self.SVG_DIR / file_name, "r", encoding="utf-8") as f:
             file_content = f.read()
 
         file_content_lines = file_content.splitlines()
@@ -72,466 +80,163 @@ class TestCharts:
 
 
     def test_natal_chart(self):
-        s = KerykeionChartSVG(self.first_subject)
-        birth_chart_svg = s.makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon - Natal Chart.svg", KerykeionChartSVG(self.first_subject).makeTemplate())
 
     def test_synastry_chart(self):
-        synastry_chart_svg = KerykeionChartSVG(self.first_subject, "Synastry", self.second_subject).makeTemplate()
-        synastry_chart_svg_lines = synastry_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject, "Synastry", self.second_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Synastry Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, synastry_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Synastry Chart.svg", KerykeionChartSVG(self.first_subject, "Synastry", self.second_subject).makeTemplate()
+        )
 
     def test_transit_chart(self):
-        transit_chart_svg = KerykeionChartSVG(self.first_subject, "Transit", self.second_subject).makeTemplate()
-        transit_chart_svg_lines = transit_chart_svg.splitlines()
+        self._compare_chart_svg(
+            "John Lennon - Transit Chart.svg", KerykeionChartSVG(self.first_subject, "Transit", self.second_subject).makeTemplate()
+        )
 
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject, "Transit", self.second_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Transit Chart.svg", "r", encoding="utf-8") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, transit_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+    def test_transit_chart_with_composite_first_subject(self):
+        # A composite first subject is bound as composite_user, not subject, which the Transit code used to read.
+        composite = CompositeSubjectFactory(self.angelina_jolie, self.brad_pit).get_midpoint_composite_subject_model()
+        KerykeionChartSVG(composite, "Transit", self.second_subject).makeTemplate()
 
     def test_external_natal_chart(self):
-        external_natal_chart_svg = KerykeionChartSVG(self.first_subject, "ExternalNatal").makeTemplate()
-        external_natal_chart_svg_lines = external_natal_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject, "ExternalNatal").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - ExternalNatal Chart.svg", "r", encoding="utf-8") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, external_natal_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon - ExternalNatal Chart.svg", KerykeionChartSVG(self.first_subject, "ExternalNatal").makeTemplate())
 
     def test_lahiri_birth_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.lahiri_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.lahiri_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon Lahiri - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon Lahiri - Natal Chart.svg", KerykeionChartSVG(self.lahiri_subject).makeTemplate())
 
     def test_fagan_bradley_birth_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.fagan_bradley_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.fagan_bradley_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon Fagan-Bradley - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon Fagan-Bradley - Natal Chart.svg", KerykeionChartSVG(self.fagan_bradley_subject).makeTemplate())
 
     def test_deluce_birth_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.deluce_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.deluce_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon DeLuce - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon DeLuce - Natal Chart.svg", KerykeionChartSVG(self.deluce_subject).makeTemplate())
 
     def test_j2000_birth_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.j2000_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.j2000_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon J2000 - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon J2000 - Natal Chart.svg", KerykeionChartSVG(self.j2000_subject).makeTemplate())
 
     def test_morinus_house_system_birth_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.morinus_house_system_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.morinus_house_system_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - House System Morinus - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - House System Morinus - Natal Chart.svg", KerykeionChartSVG(self.morinus_house_system_subject).makeTemplate()
+        )
 
     def test_heliocentric_perspective_natals_chart(self):
-        heliocentric_perspective_natals_chart_svg = KerykeionChartSVG(self.heliocentric_perspective_natal_chart).makeTemplate()
-        heliocentric_perspective_natals_chart_svg_lines = heliocentric_perspective_natals_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject, perspective="Heliocentric").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Heliocentric - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, heliocentric_perspective_natals_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Heliocentric - Natal Chart.svg", KerykeionChartSVG(self.heliocentric_perspective_natal_chart).makeTemplate()
+        )
 
     def test_topocentric_perspective_natals_chart(self):
-        topocentric_perspective_natals_chart_svg = KerykeionChartSVG(self.topocentric_perspective_natal_chart).makeTemplate()
-        topocentric_perspective_natals_chart_svg_lines = topocentric_perspective_natals_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject, perspective="Topocentric").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Topocentric - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, topocentric_perspective_natals_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Topocentric - Natal Chart.svg", KerykeionChartSVG(self.topocentric_perspective_natal_chart).makeTemplate()
+        )
 
     def test_true_geocentric_perspective_natals_chart(self):
-        true_geocentric_perspective_natals_chart_svg = KerykeionChartSVG(self.true_geocentric_perspective_natal_chart).makeTemplate()
-        true_geocentric_perspective_natals_chart_svg_lines = true_geocentric_perspective_natals_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - True Geocentric - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, true_geocentric_perspective_natals_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - True Geocentric - Natal Chart.svg",
+            KerykeionChartSVG(self.true_geocentric_perspective_natal_chart).makeTemplate(),
+        )
 
     def test_natal_chart_from_model(self):
-        birth_chart_svg = KerykeionChartSVG(self.first_subject).makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.first_subject.model()).makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon - Natal Chart.svg", KerykeionChartSVG(self.first_subject.model()).makeTemplate())
 
     def test_minified_natal_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.minified_natal_chart).makeTemplate(minify=True)
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.minified_natal_chart).makeSVG(minify=True)
-
-        with open(self.SVG_DIR / "John Lennon - Minified - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Minified - Natal Chart.svg", KerykeionChartSVG(self.minified_natal_chart).makeTemplate(minify=True)
+        )
 
     def test_dark_theme_natal_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.dark_theme_natal_chart, theme="dark").makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.dark_theme_natal_chart, theme="dark").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Dark Theme - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg("John Lennon - Dark Theme - Natal Chart.svg", KerykeionChartSVG(self.dark_theme_natal_chart, theme="dark").makeTemplate())
 
     def test_dark_high_contrast_theme_natal_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.dark_high_contrast_theme_natal_chart, theme="dark-high-contrast").makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.dark_high_contrast_theme_natal_chart, theme="dark-high-contrast").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Dark High Contrast Theme - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Dark High Contrast Theme - Natal Chart.svg",
+            KerykeionChartSVG(self.dark_high_contrast_theme_natal_chart, theme="dark-high-contrast").makeTemplate(),
+        )
 
     def test_light_theme_natal_chart(self):
-        birth_chart_svg = KerykeionChartSVG(self.light_theme_natal_chart, theme="light").makeTemplate()
-        birth_chart_svg_lines = birth_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.light_theme_natal_chart, theme="light").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Light Theme - Natal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, birth_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Light Theme - Natal Chart.svg", KerykeionChartSVG(self.light_theme_natal_chart, theme="light").makeTemplate()
+        )
 
     def test_dark_theme_external_natal_chart(self):
-        external_natal_chart_svg = KerykeionChartSVG(self.dark_theme_external_subject, theme="dark", chart_type="ExternalNatal").makeTemplate()
-        external_natal_chart_svg_lines = external_natal_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.dark_theme_external_subject, theme="dark").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - Dark Theme External - ExternalNatal Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, external_natal_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Dark Theme External - ExternalNatal Chart.svg",
+            KerykeionChartSVG(self.dark_theme_external_subject, theme="dark", chart_type="ExternalNatal").makeTemplate(),
+        )
 
     def test_dark_theme_synastry_chart(self):
-        synastry_chart_svg = KerykeionChartSVG(self.dark_theme_synastry_subject, "Synastry", self.second_subject, theme="dark").makeTemplate()
-        synastry_chart_svg_lines = synastry_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.dark_theme_synastry_subject, theme="dark").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - DTS - Synastry Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, synastry_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - DTS - Synastry Chart.svg",
+            KerykeionChartSVG(self.dark_theme_synastry_subject, "Synastry", self.second_subject, theme="dark").makeTemplate(),
+        )
 
     def test_wheel_only_chart(self):
-        wheel_only_chart_svg = KerykeionChartSVG(self.wheel_only_subject).makeWheelOnlyTemplate()
-
-        wheel_only_chart_svg_lines = wheel_only_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.wheel_only_subject).makeWheelOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Wheel Only - Natal Chart - Wheel Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, wheel_only_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Wheel Only - Natal Chart - Wheel Only.svg", KerykeionChartSVG(self.wheel_only_subject).makeWheelOnlyTemplate()
+        )
 
     def test_wheel_external_chart(self):
-        wheel_external_chart_svg = KerykeionChartSVG(self.wheel_external_subject, chart_type="ExternalNatal").makeWheelOnlyTemplate()
-
-        wheel_external_chart_svg_lines = wheel_external_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.wheel_external_subject, chart_type="ExternalNatal").makeWheelOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Wheel External Only - ExternalNatal Chart - Wheel Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, wheel_external_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Wheel External Only - ExternalNatal Chart - Wheel Only.svg",
+            KerykeionChartSVG(self.wheel_external_subject, chart_type="ExternalNatal").makeWheelOnlyTemplate(),
+        )
 
     def test_wheel_synastry_chart(self):
-        wheel_synastry_chart_svg = KerykeionChartSVG(self.wheel_synastry_subject, chart_type="Synastry", second_obj=self.second_subject).makeWheelOnlyTemplate()
-
-        wheel_synastry_chart_svg_lines = wheel_synastry_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.wheel_synastry_subject, chart_type="Synastry", second_obj=self.second_subject).makeWheelOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Wheel Synastry Only - Synastry Chart - Wheel Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, wheel_synastry_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Wheel Synastry Only - Synastry Chart - Wheel Only.svg",
+            KerykeionChartSVG(self.wheel_synastry_subject, chart_type="Synastry", second_obj=self.second_subject).makeWheelOnlyTemplate(),
+        )
 
     def test_wheel_transit_chart(self):
-        wheel_transit_chart_svg = KerykeionChartSVG(self.wheel_transit_subject, chart_type="Transit", second_obj=self.second_subject).makeWheelOnlyTemplate()
-
-        wheel_transit_chart_svg_lines = wheel_transit_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.wheel_transit_subject, chart_type="Transit", second_obj=self.second_subject).makeWheelOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Wheel Transit Only - Transit Chart - Wheel Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, wheel_transit_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Wheel Transit Only - Transit Chart - Wheel Only.svg",
+            KerykeionChartSVG(self.wheel_transit_subject, chart_type="Transit", second_obj=self.second_subject).makeWheelOnlyTemplate(),
+        )
 
     def test_aspect_grid_only_chart(self):
-        aspect_grid_only_chart_svg = KerykeionChartSVG(self.aspect_grid_only_subject).makeAspectGridOnlyTemplate()
-
-        aspect_grid_only_chart_svg_lines = aspect_grid_only_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_only_subject).makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Only - Natal Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_only_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Only - Natal Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_only_subject).makeAspectGridOnlyTemplate(),
+        )
 
     def test_aspect_grid_dark_chart(self):
-        aspect_grid_dark_chart_svg = KerykeionChartSVG(self.aspect_grid_dark_subject, theme="dark").makeAspectGridOnlyTemplate()
-
-        aspect_grid_dark_chart_svg_lines = aspect_grid_dark_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_dark_subject, theme="dark").makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Dark Theme - Natal Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_dark_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Dark Theme - Natal Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_dark_subject, theme="dark").makeAspectGridOnlyTemplate(),
+        )
 
     def test_aspect_grid_light_chart(self):
-        aspect_grid_light_chart_svg = KerykeionChartSVG(self.aspect_grid_light_subject, theme="light").makeAspectGridOnlyTemplate()
-
-        aspect_grid_light_chart_svg_lines = aspect_grid_light_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_light_subject, theme="light").makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Light Theme - Natal Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_light_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Light Theme - Natal Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_light_subject, theme="light").makeAspectGridOnlyTemplate(),
+        )
 
     def test_aspect_grid_synastry_chart(self):
-        aspect_grid_synastry_chart_svg = KerykeionChartSVG(self.aspect_grid_synastry_subject, "Synastry", self.second_subject).makeAspectGridOnlyTemplate()
-
-        aspect_grid_synastry_chart_svg_lines = aspect_grid_synastry_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_synastry_subject, "Synastry", self.second_subject).makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Synastry - Synastry Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_synastry_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Synastry - Synastry Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_synastry_subject, "Synastry", self.second_subject).makeAspectGridOnlyTemplate(),
+        )
 
     def test_aspect_grid_transit(self):
-        aspect_grid_transit_chart_svg = KerykeionChartSVG(self.aspect_grid_transit_subject, "Transit", self.second_subject).makeAspectGridOnlyTemplate()
-
-        aspect_grid_transit_chart_svg_lines = aspect_grid_transit_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_transit_subject, "Transit", self.second_subject).makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Transit - Transit Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_transit_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Transit - Transit Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_transit_subject, "Transit", self.second_subject).makeAspectGridOnlyTemplate(),
+        )
 
     def test_aspect_grid_dark_synastry(self):
-        aspect_grid_dark_synastry_chart_svg = KerykeionChartSVG(self.aspect_grid_dark_synastry_subject, "Synastry", self.second_subject, theme="dark").makeAspectGridOnlyTemplate()
-
-        aspect_grid_dark_synastry_chart_svg_lines = aspect_grid_dark_synastry_chart_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.aspect_grid_dark_synastry_subject, "Synastry", self.second_subject, theme="dark").makeAspectGridOnlySVG()
-
-        with open(self.SVG_DIR / "John Lennon - Aspect Grid Dark Synastry - Synastry Chart - Aspect Grid Only.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, aspect_grid_dark_synastry_chart_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - Aspect Grid Dark Synastry - Synastry Chart - Aspect Grid Only.svg",
+            KerykeionChartSVG(self.aspect_grid_dark_synastry_subject, "Synastry", self.second_subject, theme="dark").makeAspectGridOnlyTemplate(),
+        )
 
     def test_transit_chart_with_table_grid(self):
-        transit_chart_with_table_grid_svg = KerykeionChartSVG(self.transit_chart_with_table_grid_subject, "Transit", self.second_subject, double_chart_aspect_grid_type="table", theme="dark").makeTemplate()
-
-        transit_chart_with_table_grid_svg_lines = transit_chart_with_table_grid_svg.splitlines()
-
-        if self.WRITE_TO_FILE:
-            KerykeionChartSVG(self.transit_chart_with_table_grid_subject, "Transit", self.second_subject, double_chart_aspect_grid_type="table").makeSVG()
-
-        with open(self.SVG_DIR / "John Lennon - TCWTG - Transit Chart.svg", "r") as f:
-            file_content = f.read()
-
-        file_content_lines = file_content.splitlines()
-
-        for expected_line, actual_line in zip(file_content_lines, transit_chart_with_table_grid_svg_lines):
-            compare_svg_lines(expected_line, actual_line)
+        self._compare_chart_svg(
+            "John Lennon - TCWTG - Transit Chart.svg",
+            KerykeionChartSVG(
+                self.transit_chart_with_table_grid_subject,
+                "Transit",
+                self.second_subject,
+                double_chart_aspect_grid_type="table",
+                theme="dark",
+            ).makeTemplate(),
+        )
 
     def test_chinese_chart(self):
         chinese_chart_svg = KerykeionChartSVG(self.chinese_subject, chart_language="CN").makeTemplate()
@@ -574,6 +279,12 @@ class TestCharts:
         composite_chart_svg = factory.get_midpoint_composite_subject_model()
         composite_chart_svg = KerykeionChartSVG(composite_chart_svg, "Composite").makeTemplate()
         self._compare_chart_svg("Angelina Jolie and Brad Pitt Composite Chart - Composite Chart.svg", composite_chart_svg)
+
+    @pytest.mark.parametrize("chart_type", ["Natal", "Synastry"])
+    def test_composite_subject_with_unsupported_chart_type(self, chart_type):
+        composite = CompositeSubjectFactory(self.angelina_jolie, self.brad_pit).get_midpoint_composite_subject_model()
+        with pytest.raises(KerykeionException, match=f"Composite or Transit chart, not {chart_type}."):
+            KerykeionChartSVG(composite, chart_type, self.second_subject)
 
 
 if __name__ == "__main__":

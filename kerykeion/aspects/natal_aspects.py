@@ -3,7 +3,6 @@
     This is part of Kerykeion (C) 2025 Giacomo Battaglia
 """
 
-from pathlib import Path
 from kerykeion import AstrologicalSubject
 from kerykeion.kr_types import CompositeSubjectModel
 import logging
@@ -14,7 +13,7 @@ from functools import cached_property
 from kerykeion.aspects.aspects_utils import planet_id_decoder, get_aspect_from_two_points, get_active_points_list
 from kerykeion.kr_types.kr_models import AstrologicalSubjectModel, AspectModel, ActiveAspect
 from kerykeion.kr_types.kr_literals import AxialCusps, Planet
-from kerykeion.kr_types.settings_models import KerykeionSettingsModel
+from kerykeion.kr_types.settings_models import KerykeionSettingsSource
 from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS, DEFAULT_ACTIVE_ASPECTS
 
 
@@ -34,7 +33,7 @@ class NatalAspects:
     """
 
     user: Union[AstrologicalSubject, AstrologicalSubjectModel, CompositeSubjectModel]
-    new_settings_file: Union[Path, KerykeionSettingsModel, dict, None] = None
+    new_settings_file: KerykeionSettingsSource = None
     active_points: List[Union[AxialCusps, Planet]] = field(default_factory=lambda: DEFAULT_ACTIVE_POINTS)
     active_aspects: List[ActiveAspect] = field(default_factory=lambda: DEFAULT_ACTIVE_ASPECTS)
 

@@ -28,6 +28,10 @@ def test_model_settings():
 
     assert settings.language_settings['EN']['info'] == "Info"
 
+
+def test_str_path_settings():
+    assert get_settings(str(file_path)) == get_settings(file_path)
+
 if __name__ == "__main__":
     import pytest
     import logging

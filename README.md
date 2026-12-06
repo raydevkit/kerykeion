@@ -563,6 +563,10 @@ You can find auto-generated documentation [here](https://www.kerykeion.net/pydoc
 
 Clone the repository or download the ZIP via the GitHub interface.
 
+Pushes run `.githooks/pre-push` (py_compile, mypy on the whole package, the pytest suite); enable with `git config core.hooksPath .githooks`; docs-only pushes skip.
+
+The hook checks with `python3`, or with the Python named by `PYTHON`: point `PYTHON` at a venv that has mypy and the dependencies installed (a push fails when mypy or the tests cannot run), or set `KERYKEION_HOOK_SKIP_TESTS=1` to push without running the tests.
+
 ## Integrating Kerykeion into Your Project
 
 If you would like to incorporate Kerykeion’s astrological features into your application, please reach out via [email](mailto:kerykeion.astrology@gmail.com?subject=Integration%20Request). Whether you need custom features, support, or specialized consulting, I am happy to discuss potential collaborations.

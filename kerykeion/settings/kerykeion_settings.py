@@ -7,12 +7,12 @@
 from json import load
 import logging
 from pathlib import Path
-from typing import Dict, Union
-from kerykeion.kr_types import KerykeionSettingsModel
+from typing import Dict
+from kerykeion.kr_types import KerykeionSettingsModel, KerykeionSettingsSource
 import functools
 
 
-def get_settings(new_settings_file: Union[Path, None, KerykeionSettingsModel, dict] = None) -> KerykeionSettingsModel:
+def get_settings(new_settings_file: KerykeionSettingsSource = None) -> KerykeionSettingsModel:
     """
     This function is used to get the settings dict from the settings file.
     If no settings file is passed as argument, or the file is not found, it will fallback to:
@@ -20,7 +20,7 @@ def get_settings(new_settings_file: Union[Path, None, KerykeionSettingsModel, di
     - The default config file, located in the package folder
 
     Args:
-        new_settings_file (Union[Path, None], optional): The path of the settings file. Defaults to None.
+        new_settings_file (Union[Path, str, KerykeionSettingsModel, dict, None], optional): The path of the settings file (Path or str), a settings dict or model. Defaults to None.
 
     Returns:
         Dict: The settings dict
@@ -33,7 +33,7 @@ def get_settings(new_settings_file: Union[Path, None, KerykeionSettingsModel, di
 
     # Config path we passed as argument
     if new_settings_file is not None:
-        settings_file = new_settings_file
+        settings_file = Path(new_settings_file)
 
         if not settings_file.exists():
             raise FileNotFoundError(f"File {settings_file} does not exist")
@@ -70,7 +70,7 @@ def merge_settings(settings: KerykeionSettingsModel, new_settings: Dict) -> Kery
 
 
 @functools.lru_cache
-def load_settings_file(settings_file_path: str) -> dict:
+def load_settings_file(settings_file_path: Path) -> dict:
     """
     This function is used to load the settings file from a path.
 

@@ -1,9 +1,10 @@
-from typing import Optional, Union, List
+from typing import Union, List
 from datetime import datetime, timedelta
 from kerykeion import AstrologicalSubject, SynastryAspects
 from kerykeion.ephemeris_data import EphemerisDataFactory
 from kerykeion.kr_types.kr_literals import AxialCusps, Planet
 from kerykeion.kr_types.kr_models import ActiveAspect, TransitMomentModel, TransitsTimeRangeModel
+from kerykeion.kr_types.settings_models import KerykeionSettingsSource
 from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS, DEFAULT_ACTIVE_ASPECTS
 
 
@@ -29,7 +30,7 @@ class TransitsTimeRangeFactory:
         ephemeris_data_points: List[AstrologicalSubject],
         active_points: List[Union[AxialCusps, Planet]] = DEFAULT_ACTIVE_POINTS,
         active_aspects: List[ActiveAspect] = DEFAULT_ACTIVE_ASPECTS,
-        settings_file: Optional[str] = None
+        settings_file: KerykeionSettingsSource = None
     ):
         """
         Initialize the TransitMomentsFactory with the necessary data.

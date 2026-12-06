@@ -6,6 +6,7 @@
 
 from pydantic import Field
 from typing import List, Optional, Union
+from pathlib import Path
 from kerykeion.kr_types.kr_models import SubscriptableBaseModel
 
 
@@ -206,3 +207,7 @@ class KerykeionSettingsModel(SubscriptableBaseModel):
     aspects: List[KerykeionSettingsAspectModel] = Field(title="Aspects", description="The list of the aspects of the chart")
     language_settings: dict[str, KerykeionLanguageModel] = Field(title="Language Settings", description="The language settings of the chart")
     general_settings: KerykeionGeneralSettingsModel = Field(title="General Settings", description="The general settings of the chart")
+
+
+KerykeionSettingsSource = Union[Path, str, KerykeionSettingsModel, dict, None]
+"""What get_settings() accepts: the path of a settings file, an already loaded settings model or dict, or None for the default."""

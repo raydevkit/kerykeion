@@ -1,7 +1,11 @@
 from typing_extensions import TypedDict
 
 
-class ChartTemplateDictionary(TypedDict):
+class ChartTemplateDictionary(TypedDict, total=False):
+    """
+    The variables of the chart templates. total=False lets the chart fill it in key by key,
+    since the numbered color keys come from loops; the templates need every key.
+    """
     transitRing: str
     degreeRing: str
     first_circle: str

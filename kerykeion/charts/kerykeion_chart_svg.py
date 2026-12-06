@@ -15,7 +15,13 @@ from kerykeion.astrological_subject import AstrologicalSubject
 from kerykeion.kr_types import KerykeionException, ChartType, KerykeionPointModel, Sign, ActiveAspect
 from kerykeion.kr_types import ChartTemplateDictionary
 from kerykeion.kr_types.kr_models import AstrologicalSubjectModel, CompositeSubjectModel
-from kerykeion.kr_types.settings_models import KerykeionSettingsCelestialPointModel, KerykeionSettingsModel
+from kerykeion.kr_types.settings_models import (
+    KerykeionSettingsAspectModel,
+    KerykeionSettingsCelestialPointModel,
+    KerykeionSettingsChartColorsModel,
+    KerykeionSettingsSource,
+    KerykeionLanguageModel,
+)
 from kerykeion.kr_types.kr_literals import KerykeionChartTheme, KerykeionChartLanguage, AxialCusps, Planet
 from kerykeion.charts.charts_utils import (
     draw_zodiac_slice,
@@ -36,7 +42,7 @@ from kerykeion.charts.charts_utils import (
     draw_house_grid,
     draw_planet_grid,
 )
-from kerykeion.charts.draw_planets import draw_planets # type: ignore
+from kerykeion.charts.draw_planets import draw_planets
 from kerykeion.utilities import get_houses_list, inline_css_variables_in_svg
 from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS, DEFAULT_ACTIVE_ASPECTS
 from pathlib import Path
@@ -135,9 +141,8 @@ class KerykeionChartSVG:
     second_obj: Union[AstrologicalSubject, AstrologicalSubjectModel, None]
     chart_type: ChartType
     new_output_directory: Union[Path, None]
-    new_settings_file: Union[Path, None, KerykeionSettingsModel, dict]
+    new_settings_file: KerykeionSettingsSource
     output_directory: Path
-    new_settings_file: Union[Path, None, KerykeionSettingsModel, dict]
     theme: Union[KerykeionChartTheme, None]
     double_chart_aspect_grid_type: Literal["list", "table"]
     chart_language: KerykeionChartLanguage
@@ -153,11 +158,14 @@ class KerykeionChartSVG:
     second_circle_radius: float
     third_circle_radius: float
     width: Union[float, int]
-    language_settings: dict
-    chart_colors_settings: dict
-    planets_settings: dict
-    aspects_settings: dict
+    language_settings: KerykeionLanguageModel
+    chart_colors_settings: KerykeionSettingsChartColorsModel
+    planets_settings: List[KerykeionSettingsCelestialPointModel]
+    aspects_settings: List[KerykeionSettingsAspectModel]
     user: Union[AstrologicalSubject, AstrologicalSubjectModel, CompositeSubjectModel]
+    # Exactly one of these two is set: the first object as a single subject, or as a composite.
+    subject: Union[AstrologicalSubject, AstrologicalSubjectModel]
+    composite_user: CompositeSubjectModel
     available_planets_setting: List[KerykeionSettingsCelestialPointModel]
     height: float
     location: str
@@ -171,7 +179,7 @@ class KerykeionChartSVG:
         chart_type: ChartType = "Natal",
         second_obj: Union[AstrologicalSubject, AstrologicalSubjectModel, None] = None,
         new_output_directory: Union[str, None] = None,
-        new_settings_file: Union[Path, None, KerykeionSettingsModel, dict] = None,
+        new_settings_file: KerykeionSettingsSource = None,
         theme: Union[KerykeionChartTheme, None] = "classic",
         double_chart_aspect_grid_type: Literal["list", "table"] = "list",
         chart_language: KerykeionChartLanguage = "EN",
@@ -190,7 +198,7 @@ class KerykeionChartSVG:
                 Secondary subject for Transit or Synastry charts.
             new_output_directory (str or Path, optional):
                 Base directory to save generated SVG files.
-            new_settings_file (Path, dict, or KerykeionSettingsModel, optional):
+            new_settings_file (Path, str, dict, or KerykeionSettingsModel, optional):
                 Custom settings source for chart colors, fonts, and aspects.
             theme (KerykeionChartTheme or None, optional):
                 CSS theme to apply; None for default styling.
@@ -219,6 +227,12 @@ class KerykeionChartSVG:
 
         # Kerykeion instance
         self.user = first_obj
+        if isinstance(first_obj, CompositeSubjectModel):
+            if chart_type not in ("Composite", "Transit"):
+                raise KerykeionException(f"A CompositeSubjectModel can only be drawn as a Composite or Transit chart, not {chart_type}.")
+            self.composite_user = first_obj
+        else:
+            self.subject = first_obj
 
         self.available_planets_setting = []
         for body in self.planets_settings:
@@ -266,7 +280,7 @@ class KerykeionChartSVG:
 
             else:
                 synastry_aspects_instance = SynastryAspects(
-                    self.user,
+                    self.subject,
                     self.t_user,
                     new_settings_file=self.new_settings_file,
                     active_points=active_points,
@@ -298,14 +312,14 @@ class KerykeionChartSVG:
             self.width = self._DEFAULT_NATAL_WIDTH
 
         if self.chart_type in ["Natal", "ExternalNatal", "Synastry"]:
-            self.location = self.user.city
-            self.geolat = self.user.lat
-            self.geolon =  self.user.lng
+            self.location = self.subject.city
+            self.geolat = self.subject.lat
+            self.geolon = self.subject.lng
 
         elif self.chart_type == "Composite":
             self.location = ""
-            self.geolat = (self.user.first_subject.lat + self.user.second_subject.lat) / 2
-            self.geolon = (self.user.first_subject.lng + self.user.second_subject.lng) / 2
+            self.geolat = (self.composite_user.first_subject.lat + self.composite_user.second_subject.lat) / 2
+            self.geolon = (self.composite_user.first_subject.lng + self.composite_user.second_subject.lng) / 2
 
         elif self.chart_type in ["Transit"]:
             self.location = self.t_user.city
@@ -363,7 +377,7 @@ class KerykeionChartSVG:
         self.output_directory = dir_path
         logging.info(f"Output direcotry set to: {self.output_directory}")
 
-    def parse_json_settings(self, settings_file_or_dict: Union[Path, dict, KerykeionSettingsModel, None]) -> None:
+    def parse_json_settings(self, settings_file_or_dict: KerykeionSettingsSource) -> None:
         """
         Load and parse chart configuration settings.
 
@@ -512,7 +526,7 @@ class KerykeionChartSVG:
                 )
         return out
 
-    def _create_template_dictionary(self) -> ChartTemplateDictionary:
+    def _create_template_dictionary(self) -> dict[str, object]:
         """
         Assemble chart data and rendering instructions into a template dictionary.
 
@@ -520,10 +534,10 @@ class KerykeionChartSVG:
         chart type and subjects.
 
         Returns:
-            ChartTemplateDictionary: Populated structure of template variables.
+            dict: Every key of ChartTemplateDictionary, plus the numbered planet, zodiac and orb color keys.
         """
         # Initialize template dictionary
-        template_dict: dict = {}
+        template_dict: ChartTemplateDictionary = {}
 
         # Set the color style tag
         template_dict["color_style_tag"] = self.color_style_tag
@@ -578,7 +592,7 @@ class KerykeionChartSVG:
         elif self.chart_type in ["Natal", "ExternalNatal"]:
             template_dict["stringTitle"] = self.user.name
         elif self.chart_type == "Composite":
-            template_dict["stringTitle"] = f"{self.user.first_subject.name} {self.language_settings['and_word']} {self.user.second_subject.name}"
+            template_dict["stringTitle"] = f"{self.composite_user.first_subject.name} {self.language_settings['and_word']} {self.composite_user.second_subject.name}"
 
         # Zodiac Type Info
         if self.user.zodiac_type == 'Tropic':
@@ -600,7 +614,7 @@ class KerykeionChartSVG:
             template_dict["bottom_left_3"] = f'{self.language_settings.get("lunar_phase", "Lunar Phase")}: {self.t_user.lunar_phase.moon_phase_name}'
             template_dict["bottom_left_4"] = f'{self.language_settings.get(self.t_user.perspective_type.lower().replace(" ", "_"), self.t_user.perspective_type)}'
         elif self.chart_type == "Composite":
-            template_dict["bottom_left_2"] = f'{self.user.first_subject.perspective_type}'
+            template_dict["bottom_left_2"] = f'{self.composite_user.first_subject.perspective_type}'
             template_dict["bottom_left_3"] = f'{self.language_settings.get("composite_chart", "Composite Chart")} - {self.language_settings.get("midpoints", "Midpoints")}'
             template_dict["bottom_left_4"] = ""
 
@@ -615,7 +629,7 @@ class KerykeionChartSVG:
         template_dict["lunar_phase_circle_radius"] = moon_phase_dict["circle_radius"]
 
         if self.chart_type == "Composite":
-            template_dict["top_left_1"] = f"{datetime.fromisoformat(self.user.first_subject.iso_formatted_local_datetime).strftime('%Y-%m-%d %H:%M')}"
+            template_dict["top_left_1"] = f"{datetime.fromisoformat(self.composite_user.first_subject.iso_formatted_local_datetime).strftime('%Y-%m-%d %H:%M')}"
         # Set location string
         elif len(self.location) > 35:
             split_location = self.location.split(",")
@@ -634,7 +648,7 @@ class KerykeionChartSVG:
         elif self.chart_type in ["Natal", "ExternalNatal"]:
             template_dict["top_left_0"] = f'{self.language_settings["info"]}:'
         elif self.chart_type == "Composite":
-            template_dict["top_left_0"] = f'{self.user.first_subject.name}'
+            template_dict["top_left_0"] = f'{self.composite_user.first_subject.name}'
 
         # Set additional information for Synastry chart type
         if self.chart_type == "Synastry":
@@ -642,10 +656,10 @@ class KerykeionChartSVG:
             template_dict["top_left_4"] = self.t_user.city
             template_dict["top_left_5"] = f"{self.t_user.year}-{self.t_user.month}-{self.t_user.day} {self.t_user.hour:02d}:{self.t_user.minute:02d}"
         elif self.chart_type == "Composite":
-            template_dict["top_left_3"] = self.user.second_subject.name
-            template_dict["top_left_4"] = f"{datetime.fromisoformat(self.user.second_subject.iso_formatted_local_datetime).strftime('%Y-%m-%d %H:%M')}"
-            latitude_string = convert_latitude_coordinate_to_string(self.user.second_subject.lat, self.language_settings['north_letter'], self.language_settings['south_letter'])
-            longitude_string = convert_longitude_coordinate_to_string(self.user.second_subject.lng, self.language_settings['east_letter'], self.language_settings['west_letter'])
+            template_dict["top_left_3"] = self.composite_user.second_subject.name
+            template_dict["top_left_4"] = f"{datetime.fromisoformat(self.composite_user.second_subject.iso_formatted_local_datetime).strftime('%Y-%m-%d %H:%M')}"
+            latitude_string = convert_latitude_coordinate_to_string(self.composite_user.second_subject.lat, self.language_settings['north_letter'], self.language_settings['south_letter'])
+            longitude_string = convert_longitude_coordinate_to_string(self.composite_user.second_subject.lng, self.language_settings['east_letter'], self.language_settings['west_letter'])
             template_dict["top_left_5"] = f"{latitude_string} / {longitude_string}"
         else:
             latitude_string = convert_latitude_coordinate_to_string(self.geolat, self.language_settings['north'], self.language_settings['south'])
@@ -659,18 +673,10 @@ class KerykeionChartSVG:
         template_dict["paper_color_0"] = self.chart_colors_settings["paper_0"]
         template_dict["paper_color_1"] = self.chart_colors_settings["paper_1"]
 
-        # Set planet colors
-        for planet in self.planets_settings:
-            planet_id = planet["id"]
-            template_dict[f"planets_color_{planet_id}"] = planet["color"] # type: ignore
-
-        # Set zodiac colors
-        for i in range(12):
-            template_dict[f"zodiac_color_{i}"] = self.chart_colors_settings[f"zodiac_icon_{i}"] # type: ignore
-
-        # Set orb colors
-        for aspect in self.aspects_settings:
-            template_dict[f"orb_color_{aspect['degree']}"] = aspect['color'] # type: ignore
+        # Set planet, zodiac and orb colors. Their keys are numbered in loops, which a TypedDict cannot type.
+        planet_colors = {f"planets_color_{planet['id']}": planet["color"] for planet in self.planets_settings}
+        zodiac_colors = {f"zodiac_color_{i}": self.chart_colors_settings[f"zodiac_icon_{i}"] for i in range(12)}
+        orb_colors = {f"orb_color_{aspect['degree']}": aspect["color"] for aspect in self.aspects_settings}
 
         # Drawing functions
         template_dict["makeZodiac"] = self._draw_zodiac_circle_slices(self.main_radius)
@@ -780,7 +786,7 @@ class KerykeionChartSVG:
             )
         else:
             if self.chart_type == "Composite":
-                subject_name = f"{self.user.first_subject.name} {self.language_settings['and_word']} {self.user.second_subject.name}"
+                subject_name = f"{self.composite_user.first_subject.name} {self.language_settings['and_word']} {self.composite_user.second_subject.name}"
             else:
                 subject_name = self.user.name
 
@@ -796,16 +802,20 @@ class KerykeionChartSVG:
         # Set date time string
         if self.chart_type in ["Composite"]:
             # First Subject Latitude and Longitude
-            latitude = convert_latitude_coordinate_to_string(self.user.first_subject.lat, self.language_settings["north_letter"], self.language_settings["south_letter"])
-            longitude = convert_longitude_coordinate_to_string(self.user.first_subject.lng, self.language_settings["east_letter"], self.language_settings["west_letter"])
+            latitude = convert_latitude_coordinate_to_string(self.composite_user.first_subject.lat, self.language_settings["north_letter"], self.language_settings["south_letter"])
+            longitude = convert_longitude_coordinate_to_string(self.composite_user.first_subject.lng, self.language_settings["east_letter"], self.language_settings["west_letter"])
             template_dict["top_left_2"] = f"{latitude} {longitude}"
         else:
-            dt = datetime.fromisoformat(self.user.iso_formatted_local_datetime)
+            # A composite has no datetime of its own, so its first subject's is shown, as in the Composite chart's top block.
+            user = self.user
+            if isinstance(user, CompositeSubjectModel):
+                user = user.first_subject
+            dt = datetime.fromisoformat(user.iso_formatted_local_datetime)
             custom_format = dt.strftime('%Y-%m-%d %H:%M [%z]')
             custom_format = custom_format[:-3] + ':' + custom_format[-3:]
             template_dict["top_left_2"] = f"{custom_format}"
 
-        return ChartTemplateDictionary(**template_dict)
+        return {**template_dict, **planet_colors, **zodiac_colors, **orb_colors}
 
     def makeTemplate(self, minify: bool = False, remove_css_variables = False) -> str:
         """
@@ -833,8 +843,6 @@ class KerykeionChartSVG:
         # return filename
 
         logging.debug(f"Template dictionary keys: {td.keys()}")
-
-        self._create_template_dictionary()
 
         if remove_css_variables:
             template = inline_css_variables_in_svg(template)

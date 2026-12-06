@@ -28,6 +28,26 @@ def test_ephemeris_data():
     assert ephemeris_data[0].houses[0].name == "First_House"
 
 
+def test_ephemeris_data_as_astrological_subjects():
+    factory = EphemerisDataFactory(
+        start_datetime=datetime.fromisoformat("2020-01-01"),
+        end_datetime=datetime.fromisoformat("2020-01-03"),
+        step_type="days",
+        lat=37.9838,
+        lng=23.7275,
+        tz_str="Europe/Athens",
+    )
+
+    subjects = factory.get_ephemeris_data_as_astrological_subjects()
+    models = factory.get_ephemeris_data_as_astrological_subjects(as_model=True)
+    data = factory.get_ephemeris_data()
+
+    assert len(subjects) == 3
+    assert models == [subject.model() for subject in subjects]
+    assert [entry["date"] for entry in data] == ["2020-01-01T00:00:00", "2020-01-02T00:00:00", "2020-01-03T00:00:00"]
+    assert [point.name for point in data[0]["planets"]][:3] == ["Sun", "Moon", "Mercury"]
+
+
 if __name__ == "__main__":
     import pytest
     import logging
