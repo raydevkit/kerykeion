@@ -13,7 +13,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-
 def clean_env():
     # A real pre-push hook exports GIT_DIR and the like: inherited, they would point the fixture's git at the developer's repo.
     if not shutil.which("git"):
@@ -112,6 +111,8 @@ def hook_git_dir(tmp_path, monkeypatch):
     # GIT_DIR as a real pre-push hook exports it.
     path = tmp_path / "hook-git-dir"
     monkeypatch.setenv("GIT_DIR", str(path))
+    # ENV was computed at the import, without GIT_DIR: computed again with it set, or the test passes without the filtering.
+    monkeypatch.setattr(sys.modules[__name__], "ENV", clean_env())
     return path
 
 
