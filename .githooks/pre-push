@@ -140,7 +140,8 @@ if "$python" -c "import mypy" >/dev/null 2>&1; then
 elif command -v mypy >/dev/null 2>&1; then
   step "mypy" mypy || fail
 else
-  echo "pre-push: mypy not installed, skipped"
+  echo "pre-push: $python (PYTHON) has no mypy and mypy is not on PATH, so the package cannot be type-checked. Set PYTHON to the Python of a venv that has it (pip install mypy), or (docs only) git push --no-verify" >&2
+  exit 1
 fi
 
 if [[ "${KERYKEION_HOOK_SKIP_TESTS:-}" == 1 ]]; then

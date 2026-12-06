@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,22 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+
+def clean_env():
+    # A real pre-push hook exports GIT_DIR and the like: inherited, they would point the fixture's git at the developer's repo.
+    if not shutil.which("git"):
+        return dict(os.environ)
+    names = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"], check=True, capture_output=True, text=True, cwd=tempfile.gettempdir()
+    ).stdout.split()
+    return {name: value for name, value in os.environ.items() if name not in names}
+
+
+ENV = clean_env()
+
+
 def git(repo, *args):
-    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
 
 
 def commit(repo, message):
@@ -47,7 +62,7 @@ def push(repo):
         ["bash", ".githooks/pre-push", "origin", "repo"],
         check=False,
         cwd=repo,
-        env=dict(os.environ, PYTHON=sys.executable, KERYKEION_HOOK_SKIP_TESTS="1"),
+        env=dict(ENV, PYTHON=sys.executable, KERYKEION_HOOK_SKIP_TESTS="1"),
         input=f"refs/heads/topic {head} refs/heads/topic {before}\n",
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -90,3 +105,20 @@ def test_file_replaced_by_a_dangling_symlink_is_code(repo):
     assert result.returncode == 1
     assert "checks skipped" not in result.stdout
     assert "pre-push: py_compile FAILED" in result.stdout
+
+
+@pytest.fixture
+def hook_git_dir(tmp_path, monkeypatch):
+    # GIT_DIR as a real pre-push hook exports it.
+    path = tmp_path / "hook-git-dir"
+    monkeypatch.setenv("GIT_DIR", str(path))
+    return path
+
+
+# hook_git_dir is asked for first, so GIT_DIR is in os.environ while the repo fixture builds its repo.
+def test_git_vars_of_a_running_hook_are_not_inherited(hook_git_dir, repo):
+    (repo / "kerykeion" / "new.py").write_text("X = 1\n", encoding="utf-8")
+    commit(repo, "code")
+
+    assert push(repo).returncode == 0
+    assert not hook_git_dir.exists()
