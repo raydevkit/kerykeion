@@ -1,5 +1,7 @@
 from pathlib import Path
-from kerykeion import AstrologicalSubject, KerykeionChartSVG, CompositeSubjectFactory
+
+import pytest
+from kerykeion import AstrologicalSubject, KerykeionChartSVG, CompositeSubjectFactory, KerykeionException
 from .compare_svg_lines import compare_svg_lines
 
 
@@ -277,6 +279,12 @@ class TestCharts:
         composite_chart_svg = factory.get_midpoint_composite_subject_model()
         composite_chart_svg = KerykeionChartSVG(composite_chart_svg, "Composite").makeTemplate()
         self._compare_chart_svg("Angelina Jolie and Brad Pitt Composite Chart - Composite Chart.svg", composite_chart_svg)
+
+    @pytest.mark.parametrize("chart_type", ["Natal", "Synastry"])
+    def test_composite_subject_with_unsupported_chart_type(self, chart_type):
+        composite = CompositeSubjectFactory(self.angelina_jolie, self.brad_pit).get_midpoint_composite_subject_model()
+        with pytest.raises(KerykeionException, match=f"Composite or Transit chart, not {chart_type}."):
+            KerykeionChartSVG(composite, chart_type, self.second_subject)
 
 
 if __name__ == "__main__":

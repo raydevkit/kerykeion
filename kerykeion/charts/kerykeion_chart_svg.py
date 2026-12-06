@@ -228,6 +228,8 @@ class KerykeionChartSVG:
         # Kerykeion instance
         self.user = first_obj
         if isinstance(first_obj, CompositeSubjectModel):
+            if chart_type not in ("Composite", "Transit"):
+                raise KerykeionException(f"A CompositeSubjectModel can only be drawn as a Composite or Transit chart, not {chart_type}.")
             self.composite_user = first_obj
         else:
             self.subject = first_obj
