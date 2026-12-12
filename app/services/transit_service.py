@@ -145,9 +145,10 @@ def calculate_transit_range(
     end_date = start_date + timedelta(days=days)
     end_utc_exclusive = datetime(end_date.year, end_date.month, end_date.day, 0, 0, tzinfo=tz).astimezone(timezone.utc)
     last_sample_utc = end_utc_exclusive - timedelta(seconds=1)
+    pad = timedelta(hours=SAMPLE_STEP_HOURS)
 
     ephemeris_points = []
-    for chunk_start, chunk_end in _ephemeris_day_chunks(start_utc, last_sample_utc):
+    for chunk_start, chunk_end in _ephemeris_day_chunks(start_utc - pad, last_sample_utc + pad):
         with SWE_LOCK:
             ephemeris_factory = EphemerisDataFactory(
                 start_datetime=chunk_start.replace(tzinfo=None),
@@ -172,8 +173,14 @@ def calculate_transit_range(
     )
     transit_results = transit_factory.get_transit_moments()
 
+    events = [
+        event
+        for event in collapse_transit_moments(transit_results.transits, tz)
+        if start_utc <= datetime.fromisoformat(event["exact_at"]).astimezone(timezone.utc) < end_utc_exclusive
+    ]
+
     return {
         "start": start_date.isoformat(),
         "days": days,
-        "events": collapse_transit_moments(transit_results.transits, tz),
+        "events": events,
     }

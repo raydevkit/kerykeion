@@ -150,6 +150,6 @@ class TransitRangeRequest(BaseModel):
     @field_validator("start")
     @classmethod
     def validate_start_range(cls, v: Optional[date]) -> Optional[date]:
-        if v is not None and not (date(1800, 1, 1) <= v <= date(2399, 12, 31)):
-            raise ValueError("start must be between 1800-01-01 and 2399-12-31")
+        if v is not None and not (date(1800, 1, 1) <= v <= date(2399, 12, 1)):
+            raise ValueError("start must be between 1800-01-01 and 2399-12-01")
         return v

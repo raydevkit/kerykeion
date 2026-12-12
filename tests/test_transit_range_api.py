@@ -9,10 +9,12 @@ import swisseph as swe
 
 from app.core.config import settings
 from app.main import app
+from app.services import transit_service
 from app.services.transit_service import (
     MAJOR_ACTIVE_ASPECTS,
     TRANSIT_PLANETS,
     _ephemeris_day_chunks,
+    calculate_transit_range,
     collapse_transit_moments,
 )
 
@@ -383,7 +385,69 @@ def test_ephemeris_day_chunks_contiguous_and_dst_aware():
     assert len(fall_dst_samples) == 25
 
 
-@pytest.mark.parametrize("start", ["0001-01-01", "9999-12-20"])
+def test_calculate_transit_range_keeps_exact_aspect_in_first_hour(monkeypatch):
+    exact_first_hour = datetime(2026, 6, 1, 0, 20, tzinfo=timezone.utc)
+    exact_last_hour = datetime(2026, 6, 1, 23, 20, tzinfo=timezone.utc)
+    exact_before_window = datetime(2026, 5, 31, 22, 30, tzinfo=timezone.utc)
+    exact_after_window = datetime(2026, 6, 2, 0, 20, tzinfo=timezone.utc)
+
+    class FakeEphemerisDataFactory:
+        def __init__(self, *, start_datetime, end_datetime, step, **_kwargs):
+            self.start_datetime = start_datetime
+            self.end_datetime = end_datetime
+            self.step = step
+
+        def get_ephemeris_data_as_astrological_subjects(self):
+            points = []
+            cursor = self.start_datetime
+            while cursor <= self.end_datetime:
+                points.append(cursor.replace(tzinfo=timezone.utc))
+                cursor += timedelta(hours=self.step)
+            return points
+
+    class FakeTransitsTimeRangeFactory:
+        def __init__(self, *, ephemeris_data_points, **_kwargs):
+            self.points = ephemeris_data_points
+
+        def get_transit_moments(self):
+            moments = []
+            for dt in self.points:
+                aspects = []
+                for p1, p2, asp, exact_dt in [
+                    ("Moon", "Sun", "square", exact_first_hour),
+                    ("Moon", "Venus", "trine", exact_last_hour),
+                    ("Pluto", "Sun", "conjunction", exact_before_window),
+                    ("Mars", "Sun", "opposition", exact_after_window),
+                ]:
+                    orb = abs((dt - exact_dt).total_seconds()) / 3600.0 * 0.55
+                    if orb <= 5.0:
+                        aspects.append(SimpleNamespace(p1_name=p1, p2_name=p2, aspect=asp, orbit=orb))
+                moments.append(SimpleNamespace(date=dt.isoformat(), aspects=aspects))
+            return SimpleNamespace(transits=moments)
+
+    monkeypatch.setattr(transit_service, "EphemerisDataFactory", FakeEphemerisDataFactory)
+    monkeypatch.setattr(transit_service, "TransitsTimeRangeFactory", FakeTransitsTimeRangeFactory)
+
+    fake_natal = SimpleNamespace(
+        model=lambda: SimpleNamespace(
+            tz_str="UTC",
+            lat=0.0,
+            lng=0.0,
+            zodiac_type="Tropic",
+            sidereal_mode=None,
+            houses_system_identifier="P",
+            perspective_type="Apparent Geocentric",
+        )
+    )
+
+    result = calculate_transit_range(fake_natal, start=date(2026, 6, 1), days=1, tz_name="UTC")
+    assert [(e["transiting"], e["natal"], e["aspect"], e["exact_at"]) for e in result["events"]] == [
+        ("Moon", "Sun", "square", "2026-06-01T00:00:00+00:00"),
+        ("Moon", "Venus", "trine", "2026-06-01T23:00:00+00:00"),
+    ]
+
+
+@pytest.mark.parametrize("start", ["0001-01-01", "1799-12-31", "2399-12-02", "9999-12-20"])
 def test_transit_range_rejects_extreme_start_dates(start):
     response = client.post(
         "/api/v1/transit/range",
@@ -391,3 +455,14 @@ def test_transit_range_rejects_extreme_start_dates(start):
         headers=HEADERS,
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("start", ["1800-01-01", "2399-12-01"])
+def test_transit_range_accepts_boundary_start_dates(start):
+    response = client.post(
+        "/api/v1/transit/range",
+        json={"subject": SUBJECT, "start": start, "days": 1},
+        headers=HEADERS,
+    )
+    assert response.status_code != 422
+    assert response.status_code == 200
