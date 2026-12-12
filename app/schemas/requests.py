@@ -125,3 +125,24 @@ class ProgressionsRequest(BaseModel):
     subject: SubjectInput = Field(..., description="Natal chart subject")
     target_date: date = Field(..., description="The date to progress to (YYYY-MM-DD)")
     config: ChartConfig = Field(default_factory=ChartConfig)
+
+
+class TransitRangeRequest(BaseModel):
+    """Request schema for transits over a date range"""
+
+    subject: SubjectInput = Field(..., description="Natal chart subject")
+    start: Optional[date] = Field(
+        default=None,
+        description="Start date (YYYY-MM-DD); defaults to today UTC",
+    )
+    days: int = Field(
+        default=7,
+        ge=1,
+        le=30,
+        description="Number of days in the range (1-30)",
+    )
+    timezone: Optional[str] = Field(
+        default=None,
+        description="IANA timezone for day boundaries; defaults to the subject's timezone",
+    )
+    config: ChartConfig = Field(default_factory=ChartConfig)

@@ -5,7 +5,7 @@ Pydantic models for API response payloads.
 """
 
 from pydantic import BaseModel, Field
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Literal
 
 
 class PlanetData(BaseModel):
@@ -297,3 +297,24 @@ class ProgressionsResponse(BaseModel):
 
     svg: Optional[str] = Field(None, description="Bi-wheel SVG")
     data: ProgressionsDataResponse
+
+
+class TransitRangeEvent(BaseModel):
+    """A single collapsed transit aspect event within a date range"""
+
+    date: str = Field(..., description="Date the aspect is most exact (YYYY-MM-DD in requested timezone)")
+    transiting: str = Field(..., description="Transiting planet name")
+    natal: str = Field(..., description="Natal planet name")
+    aspect: Literal["conjunction", "opposition", "square", "trine", "sextile"] = Field(
+        ..., description="Major aspect name"
+    )
+    orb: float = Field(..., description="Smallest orb seen in degrees")
+    exact_at: str = Field(..., description="ISO 8601 UTC datetime of the smallest orb sample")
+
+
+class TransitRangeResponse(BaseModel):
+    """Response schema for transits over a date range"""
+
+    start: str = Field(..., description="Range start date (YYYY-MM-DD)")
+    days: int = Field(..., description="Number of days in the range")
+    events: List[TransitRangeEvent] = Field(..., description="Collapsed transit events sorted by exact_at")
