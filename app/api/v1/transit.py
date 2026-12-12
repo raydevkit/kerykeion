@@ -166,7 +166,7 @@ def get_transit_range(
             days=request.days,
             tz_name=request.timezone,
         )
-    except (ValueError, KerykeionException) as e:
+    except (ValueError, OverflowError, KerykeionException) as e:
         logger.error(f"Validation error in transit range calculation: {str(e)}")
         raise HTTPException(
             status_code=400,

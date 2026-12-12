@@ -7,7 +7,7 @@ Pydantic models for API request payloads.
 from datetime import date
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.schemas.common import SubjectInput, ChartConfig
 
 
@@ -146,3 +146,10 @@ class TransitRangeRequest(BaseModel):
         description="IANA timezone for day boundaries; defaults to the subject's timezone",
     )
     config: ChartConfig = Field(default_factory=ChartConfig)
+
+    @field_validator("start")
+    @classmethod
+    def validate_start_range(cls, v: Optional[date]) -> Optional[date]:
+        if v is not None and not (date(1800, 1, 1) <= v <= date(2399, 12, 31)):
+            raise ValueError("start must be between 1800-01-01 and 2399-12-31")
+        return v

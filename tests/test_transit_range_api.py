@@ -12,6 +12,7 @@ from app.main import app
 from app.services.transit_service import (
     MAJOR_ACTIVE_ASPECTS,
     TRANSIT_PLANETS,
+    _ephemeris_day_chunks,
     collapse_transit_moments,
 )
 
@@ -224,6 +225,7 @@ def test_collapse_transit_moments_merges_contiguous_runs_only():
         _moment("2026-06-01T02:00:00+00:00", [("Pluto", "Sun", "trine", 3.0)]),
         _moment("2026-06-01T03:00:00+00:00", [("Pluto", "Sun", "trine", 3.1), ("Moon", "Sun", "square", 0.9)]),
         _moment("2026-06-01T04:00:00+00:00", [("Pluto", "Sun", "trine", 3.4), ("Moon", "Sun", "square", 0.2)]),
+        _moment("2026-06-01T05:00:00+00:00", [("Pluto", "Sun", "trine", 3.6), ("Moon", "Sun", "square", 0.6)]),
     ]
 
     events = collapse_transit_moments(moments, ZoneInfo("America/New_York"))
@@ -299,3 +301,93 @@ def test_transit_range_30_days_is_fast_and_has_no_contiguous_duplicates():
                 f"Duplicate {(transiting, natal, aspect)} inside one contiguous run: "
                 f"{first.isoformat()} and {second.isoformat()}"
             )
+
+
+def test_collapse_transit_moments_drops_edge_minimum_runs():
+    def _moment(iso_utc: str, specs):
+        return SimpleNamespace(
+            date=iso_utc,
+            aspects=[
+                SimpleNamespace(p1_name=p1, p2_name=p2, aspect=asp, orbit=orb)
+                for p1, p2, asp, orb in specs
+            ],
+        )
+
+    moments = [
+        _moment(
+            "2026-06-01T00:00:00+00:00",
+            [
+                ("Pluto", "Sun", "trine", 0.5),
+                ("Moon", "Sun", "square", 1.2),
+                ("Saturn", "Moon", "opposition", 2.0),
+            ],
+        ),
+        _moment(
+            "2026-06-01T01:00:00+00:00",
+            [
+                ("Pluto", "Sun", "trine", 0.8),
+                ("Moon", "Sun", "square", 0.3),
+                ("Saturn", "Moon", "opposition", 1.5),
+            ],
+        ),
+        _moment(
+            "2026-06-01T02:00:00+00:00",
+            [
+                ("Pluto", "Sun", "trine", 1.1),
+                ("Moon", "Sun", "square", 0.9),
+                ("Saturn", "Moon", "opposition", 0.4),
+            ],
+        ),
+    ]
+
+    events = collapse_transit_moments(moments, ZoneInfo("UTC"))
+    assert events == [
+        {
+            "date": "2026-06-01",
+            "transiting": "Moon",
+            "natal": "Sun",
+            "aspect": "square",
+            "orb": 0.3,
+            "exact_at": "2026-06-01T01:00:00+00:00",
+        }
+    ]
+    assert collapse_transit_moments(moments[:1], ZoneInfo("UTC")) == []
+
+
+def test_ephemeris_day_chunks_contiguous_and_dst_aware():
+    tz = ZoneInfo("Europe/Rome")
+
+    def _expand_hours(start_date: date, days: int):
+        start_utc = datetime(start_date.year, start_date.month, start_date.day, 0, 0, tzinfo=tz).astimezone(timezone.utc)
+        end_date = start_date + timedelta(days=days)
+        end_utc_exclusive = datetime(end_date.year, end_date.month, end_date.day, 0, 0, tzinfo=tz).astimezone(timezone.utc)
+        last_sample_utc = end_utc_exclusive - timedelta(seconds=1)
+        chunks = _ephemeris_day_chunks(start_utc, last_sample_utc)
+        samples = []
+        for chunk_start, chunk_end in chunks:
+            cursor = chunk_start
+            while cursor <= chunk_end:
+                samples.append(cursor)
+                cursor += timedelta(hours=1)
+        return chunks, samples
+
+    chunks, jan_samples = _expand_hours(date(2026, 1, 10), 3)
+    assert len(chunks) == 3
+    assert len(jan_samples) == 72
+    assert all(b - a == timedelta(hours=1) for a, b in zip(jan_samples, jan_samples[1:]))
+
+    _, spring_dst_samples = _expand_hours(date(2026, 3, 29), 1)
+    assert len(spring_dst_samples) == 23
+
+    _, fall_dst_samples = _expand_hours(date(2026, 10, 25), 1)
+    assert len(fall_dst_samples) == 25
+
+
+@pytest.mark.parametrize("start", ["0001-01-01", "9999-12-20"])
+def test_transit_range_rejects_extreme_start_dates(start):
+    response = client.post(
+        "/api/v1/transit/range",
+        json={"subject": SUBJECT, "start": start, "days": 1},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422

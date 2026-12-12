@@ -37,8 +37,9 @@ MAJOR_ACTIVE_ASPECTS: List[ActiveAspect] = [
     aspect for aspect in DEFAULT_ACTIVE_ASPECTS if aspect["name"] in MAJOR_ASPECT_NAMES
 ]
 
-# Hourly sampling gives ~0.55° Moon resolution while staying well under 3s for 30 days.
+# Hourly sampling gives ~0.55° Moon resolution.
 SAMPLE_STEP_HOURS = 1
+CHUNK_HOURS = 24
 
 
 def _resolve_timezone(tz_name: str) -> ZoneInfo:
@@ -57,8 +58,14 @@ def collapse_transit_moments(
     """Collapse consecutive samples of the same (transiting, natal, aspect) to their minimum orb."""
     active_runs: Dict[Tuple[str, str, str], Tuple[float, str]] = {}
     completed: List[Tuple[Tuple[str, str, str], float, str]] = []
+    first_date: Optional[str] = None
+    last_date: Optional[str] = None
 
     for moment in moments:
+        if first_date is None:
+            first_date = moment.date
+        last_date = moment.date
+
         current: Dict[Tuple[str, str, str], float] = {}
         for aspect in moment.aspects:
             key = (aspect.p1_name, aspect.p2_name, aspect.aspect)
@@ -77,11 +84,16 @@ def collapse_transit_moments(
             if existing is None or orb < existing[0]:
                 active_runs[key] = (orb, moment.date)
 
+    if first_date is None or first_date == last_date:
+        return []
+
     for key, (best_orb, best_exact_at) in active_runs.items():
         completed.append((key, best_orb, best_exact_at))
 
     events_with_sort_key = []
     for (transiting, natal, aspect_name), best_orb, exact_at in completed:
+        if exact_at == first_date or exact_at == last_date:
+            continue
         exact_dt_utc = datetime.fromisoformat(exact_at).astimezone(timezone.utc)
         local_date = exact_dt_utc.astimezone(tz).date().isoformat()
         events_with_sort_key.append(
@@ -102,6 +114,21 @@ def collapse_transit_moments(
     return [event for _, event in events_with_sort_key]
 
 
+def _ephemeris_day_chunks(
+    start_utc: datetime,
+    last_sample_utc: datetime,
+) -> List[Tuple[datetime, datetime]]:
+    """Split [start_utc, last_sample_utc] into contiguous 24-hour chunks."""
+    chunks: List[Tuple[datetime, datetime]] = []
+    chunk_step = timedelta(hours=CHUNK_HOURS)
+    cursor = start_utc
+    while cursor <= last_sample_utc:
+        chunk_end = min(cursor + chunk_step - timedelta(seconds=1), last_sample_utc)
+        chunks.append((cursor, chunk_end))
+        cursor += chunk_step
+    return chunks
+
+
 def calculate_transit_range(
     natal: AstrologicalSubject,
     start: Optional[date] = None,
@@ -119,21 +146,23 @@ def calculate_transit_range(
     end_utc_exclusive = datetime(end_date.year, end_date.month, end_date.day, 0, 0, tzinfo=tz).astimezone(timezone.utc)
     last_sample_utc = end_utc_exclusive - timedelta(seconds=1)
 
-    with SWE_LOCK:
-        ephemeris_factory = EphemerisDataFactory(
-            start_datetime=start_utc.replace(tzinfo=None),
-            end_datetime=last_sample_utc.replace(tzinfo=None),
-            step_type="hours",
-            step=SAMPLE_STEP_HOURS,
-            lat=natal_model.lat,
-            lng=natal_model.lng,
-            tz_str="Etc/UTC",
-            zodiac_type=natal_model.zodiac_type,
-            sidereal_mode=natal_model.sidereal_mode,
-            houses_system_identifier=natal_model.houses_system_identifier,
-            perspective_type=natal_model.perspective_type,
-        )
-        ephemeris_points = ephemeris_factory.get_ephemeris_data_as_astrological_subjects()
+    ephemeris_points = []
+    for chunk_start, chunk_end in _ephemeris_day_chunks(start_utc, last_sample_utc):
+        with SWE_LOCK:
+            ephemeris_factory = EphemerisDataFactory(
+                start_datetime=chunk_start.replace(tzinfo=None),
+                end_datetime=chunk_end.replace(tzinfo=None),
+                step_type="hours",
+                step=SAMPLE_STEP_HOURS,
+                lat=natal_model.lat,
+                lng=natal_model.lng,
+                tz_str="Etc/UTC",
+                zodiac_type=natal_model.zodiac_type,
+                sidereal_mode=natal_model.sidereal_mode,
+                houses_system_identifier=natal_model.houses_system_identifier,
+                perspective_type=natal_model.perspective_type,
+            )
+            ephemeris_points.extend(ephemeris_factory.get_ephemeris_data_as_astrological_subjects())
 
     transit_factory = TransitsTimeRangeFactory(
         natal_chart=natal_model,
