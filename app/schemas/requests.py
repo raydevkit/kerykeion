@@ -7,7 +7,7 @@ Pydantic models for API request payloads.
 from datetime import date
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from app.schemas.common import SubjectInput, ChartConfig
 
 
@@ -125,3 +125,31 @@ class ProgressionsRequest(BaseModel):
     subject: SubjectInput = Field(..., description="Natal chart subject")
     target_date: date = Field(..., description="The date to progress to (YYYY-MM-DD)")
     config: ChartConfig = Field(default_factory=ChartConfig)
+
+
+class TransitRangeRequest(BaseModel):
+    """Request schema for transits over a date range"""
+
+    subject: SubjectInput = Field(..., description="Natal chart subject")
+    start: Optional[date] = Field(
+        default=None,
+        description="Start date (YYYY-MM-DD); defaults to today UTC",
+    )
+    days: int = Field(
+        default=7,
+        ge=1,
+        le=30,
+        description="Number of days in the range (1-30)",
+    )
+    timezone: Optional[str] = Field(
+        default=None,
+        description="IANA timezone for day boundaries; defaults to the subject's timezone",
+    )
+    config: ChartConfig = Field(default_factory=ChartConfig)
+
+    @field_validator("start")
+    @classmethod
+    def validate_start_range(cls, v: Optional[date]) -> Optional[date]:
+        if v is not None and not (date(1800, 1, 1) <= v <= date(2399, 12, 1)):
+            raise ValueError("start must be between 1800-01-01 and 2399-12-01")
+        return v
