@@ -11,9 +11,10 @@ import warnings
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     from kerykeion import AstrologicalSubject, SynastryAspects, CompositeSubjectFactory
-from kerykeion.aspects.aspects_factory import AspectsFactory
+from kerykeion.aspects.aspects_factory import AXES_LIST, AspectsFactory
 from kerykeion.astrological_subject_factory import DEFAULT_GEONAMES_CACHE_EXPIRE_AFTER_DAYS, LocationData
 from kerykeion.schemas.kr_models import AstrologicalSubjectModel, CompositeSubjectModel
+from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS
 from app.schemas.common import SubjectInput
 from app.core.config import settings as app_settings
 from app.utils.validators import normalize_house_system, normalize_zodiac_type
@@ -28,7 +29,8 @@ SWE_LOCK = threading.Lock()
 
 
 def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = "Tropic",
-                                house_system: str = "P", sidereal_mode: Optional[str] = None) -> AstrologicalSubject:
+                                house_system: str = "P", sidereal_mode: Optional[str] = None,
+                                hide_axes: bool = False) -> AstrologicalSubject:
     """
     Create an AstrologicalSubject instance from SubjectInput.
 
@@ -41,6 +43,7 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
                      P=Placidus, K=Koch, W=Whole Sign, E=Equal, C=Campanus,
                      R=Regiomontanus, O=Porphyrius, M=Morinus
         sidereal_mode: Sidereal mode if using Sidereal zodiac
+        hide_axes: Exclude the four axes from the subject's active points
 
     Returns:
         AstrologicalSubject instance
@@ -77,6 +80,7 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
             zodiac_type=normalized_zodiac,
             houses_system_identifier=normalized_house_system,
             sidereal_mode=sidereal_mode,
+            active_points=[point for point in DEFAULT_ACTIVE_POINTS if point not in AXES_LIST] if hide_axes else None,
             geonames_username=app_settings.GEONAMES_USERNAME,
         )
 

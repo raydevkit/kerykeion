@@ -30,14 +30,16 @@ def generate_synastry_chart(
             request.subject_one,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         subject_two = create_astrological_subject(
             request.subject_two,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         # Generate SVG chart
@@ -104,14 +106,16 @@ def get_synastry_data(
             request.subject_one,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         subject_two = create_astrological_subject(
             request.subject_two,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         # Get synastry aspects

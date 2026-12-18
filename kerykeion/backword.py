@@ -180,6 +180,7 @@ class AstrologicalSubject:
         cache_expire_after_days: Union[int, None] = None,
         is_dst: Union[None, bool] = None,
         disable_chiron_and_lilith: bool = False,  # currently not forwarded (not in factory)
+        active_points: Optional[List[AstrologicalPoint]] = None,
     ) -> None:
         from .astrological_subject_factory import (
             DEFAULT_ZODIAC_TYPE,
@@ -232,6 +233,7 @@ class AstrologicalSubject:
             perspective_type=perspective_type,  # type: ignore[arg-type]
             cache_expire_after_days=cache_expire_after_days,
             is_dst=is_dst,  # type: ignore[arg-type]
+            active_points=active_points,
         )
 
         # Legacy filesystem attributes

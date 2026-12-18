@@ -30,6 +30,7 @@ MAJOR_ASPECTS = {"Conjunction", "Opposition", "Trine", "Square", "Sextile"}
 ASPECT_KEYS = {"planet1", "planet2", "aspect", "angle", "orb"}
 NATAL_KEYS = ASPECT_KEYS | {"is_active"}
 DUAL_KEYS = ASPECT_KEYS | {"planet1_owner", "planet2_owner", "color"}
+AXES = {"Ascendant", "Medium_Coeli", "Descendant", "Imum_Coeli"}
 
 
 @pytest.fixture(autouse=True)
@@ -90,6 +91,43 @@ def test_synastry_aspects(client, mode):
         assert data["aspect_count"] == len(data["aspects"])
     assert_aspects(data["aspects"], DUAL_KEYS)
     assert all(a["planet1_owner"] == "Lisbon" and a["planet2_owner"] == "Partner" for a in data["aspects"])
+    for key in ("planet1", "planet2"):
+        assert "Ascendant" in {a[key] for a in data["aspects"]}
+
+
+def without_axes(aspects):
+    return [a for a in aspects if AXES.isdisjoint((a["planet1"], a["planet2"]))]
+
+
+@pytest.mark.parametrize("mode, style", [("data", "modern"), ("chart", "modern"), ("chart", "classic")])
+def test_synastry_hide_axes(client, mode, style):
+    url = f"/api/v1/synastry/{mode}"
+    payload = {"subject_one": LISBON, "subject_two": PARTNER, "config": {"style": style}}
+    default = client.post(url, json=payload).json()
+    response = client.post(url, json={**payload, "hide_axes": True})
+    assert response.status_code == 200, response.text
+    hidden = response.json()
+    if mode == "chart":
+        assert "#Ascendant" in default["svg"]
+        assert "<svg" in hidden["svg"] and "#Sun" in hidden["svg"]
+        assert all(f"#{axis}" not in hidden["svg"] for axis in AXES)
+        default, hidden = default["data"], hidden["data"]
+        for name in ("subject_one_chart", "subject_two_chart"):
+            assert AXES.isdisjoint(p["name"] for p in hidden[name]["planets"])
+            assert hidden[name]["aspects"] == without_axes(default[name]["aspects"])
+    else:
+        assert hidden["aspect_count"] == len(hidden["aspects"])
+    assert hidden["aspects"] == without_axes(default["aspects"])
+
+
+def test_relationship_hide_axes(client, monkeypatch):
+    url = "/api/v1/relationship/score"
+    payload = {"subject_one": LISBON, "subject_two": PARTNER}
+    response = client.post(url, json={**payload, "hide_axes": True})
+    assert response.status_code == 200, response.text
+    aspects = client.post("/api/v1/synastry/data", json=payload).json()["aspects"]
+    monkeypatch.setattr("app.services.relationship_service.get_synastry_aspects", lambda *args: without_axes(aspects))
+    assert response.json() == client.post(url, json=payload).json()
 
 
 @pytest.mark.parametrize("mode", ["chart", "data"])
