@@ -1,5 +1,7 @@
 """Exercise the real chart calculations and API aspect payloads without GeoNames."""
 
+from xml.etree import ElementTree as ET
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -102,17 +104,36 @@ def without_axes(aspects):
 @pytest.mark.parametrize("mode, style", [("data", "modern"), ("chart", "modern"), ("chart", "classic")])
 def test_synastry_hide_axes(client, mode, style):
     url = f"/api/v1/synastry/{mode}"
-    payload = {"subject_one": LISBON, "subject_two": PARTNER, "config": {"style": style}}
+    payload = {"subject_one": LISBON, "subject_two": {**PARTNER, "city": "A & B"}, "config": {"style": style}}
     default = client.post(url, json=payload).json()
     response = client.post(url, json={**payload, "hide_axes": True})
     assert response.status_code == 200, response.text
     hidden = response.json()
     if mode == "chart":
+        assert default["hide_axes"] is False
+        assert hidden["hide_axes"] is True
         assert "#Ascendant" in default["svg"]
         assert "<svg" in hidden["svg"] and "#Sun" in hidden["svg"]
         assert all(f"#{axis}" not in hidden["svg"] for axis in AXES)
+        assert "12:00" in default["svg"] and "12:00" not in hidden["svg"]
+        root = ET.fromstring(hidden["svg"])
+        ns = {"svg": "http://www.w3.org/2000/svg", "kr": "https://www.kerykeion.net/"}
+        assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        house_nodes = {
+            "Cusp", "CuspRing", "HouseRing", "HouseNumber", "Houses_Wheel", "House_Comparison_Table",
+            "Main_Houses_Grid", "Secondary_Houses_Grid",
+        }
+        assert house_nodes.isdisjoint(element.get("{https://www.kerykeion.net/}node") for element in root.iter())
+        assert not root.findall(".//*[@kr:node='PlanetRing']/svg:line", ns)
+        assert not root.findall(".//*[@kr:house]", ns)
+        assert root.findtext(".//*[@kr:node='Top_Left_Text_2']", namespaces=ns) == "1992-05-14"
+        assert root.findtext(".//*[@kr:node='Top_Left_Text_5']", namespaces=ns) == "1990-01-01"
         default, hidden = default["data"], hidden["data"]
         for name in ("subject_one_chart", "subject_two_chart"):
+            assert len(default[name]["houses"]) == 12
+            assert hidden[name]["houses"] == []
+            assert all(p["house"] is None for p in hidden[name]["planets"])
+            assert hidden[name]["sun"]["house"] is None
             assert AXES.isdisjoint(p["name"] for p in hidden[name]["planets"])
             assert hidden[name]["aspects"] == without_axes(default[name]["aspects"])
     else:

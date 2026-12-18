@@ -85,7 +85,7 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
         )
 
 
-def extract_planet_data(subject: AstrologicalSubject) -> List[Dict[str, Any]]:
+def extract_planet_data(subject: AstrologicalSubject, include_houses: bool = True) -> List[Dict[str, Any]]:
     """
     Extract planet data from AstrologicalSubject.
 
@@ -112,7 +112,7 @@ def extract_planet_data(subject: AstrologicalSubject) -> List[Dict[str, Any]]:
                 'sign': planet_obj.get('sign', ''),
                 'position': planet_obj.get('position', 0.0),
                 'abs_pos': planet_obj.get('abs_pos', 0.0),
-                'house': planet_obj.get('house', None),
+                'house': planet_obj.get('house', None) if include_houses else None,
                 'retrograde': planet_obj.get('retrograde', False),
                 'element': planet_obj.get('element', ''),
                 'quality': planet_obj.get('quality', ''),
@@ -239,7 +239,7 @@ def create_composite_subject(subject_one: AstrologicalSubject, subject_two: Astr
     return composite
 
 
-def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
+def subject_to_dict(subject: AstrologicalSubject, include_houses: bool = True) -> Dict[str, Any]:
     """
     Convert AstrologicalSubject to dictionary format.
     Handles both regular AstrologicalSubject and CompositeSubjectModel.
@@ -253,13 +253,12 @@ def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
     # Helper function to convert Pydantic models to dicts
     def to_dict(obj):
         if hasattr(obj, 'model_dump'):
-            return obj.model_dump()
+            obj = obj.model_dump()
         elif hasattr(obj, 'dict'):
-            return obj.dict()
-        elif isinstance(obj, dict):
-            return obj
-        else:
-            return obj
+            obj = obj.dict()
+        if not include_houses and isinstance(obj, dict):
+            return {**obj, 'house': None}
+        return obj
 
     # Check if this is a CompositeSubjectModel (doesn't have year/month/day directly)
     is_composite = hasattr(subject, 'composite_chart_type')
@@ -276,8 +275,8 @@ def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
         'uranus': to_dict(subject.uranus),
         'neptune': to_dict(subject.neptune),
         'pluto': to_dict(subject.pluto),
-        'planets': extract_planet_data(subject),
-        'houses': extract_house_data(subject),
+        'planets': extract_planet_data(subject, include_houses=include_houses),
+        'houses': extract_house_data(subject) if include_houses else [],
         'aspects': extract_aspect_data(subject),
     }
 

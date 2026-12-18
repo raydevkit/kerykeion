@@ -11,9 +11,17 @@ from kerykeion.chart_data_factory import ChartDataFactory
 import tempfile
 import os
 import logging
+import re
 import warnings
+from xml.etree import ElementTree as ET
 
 logger = logging.getLogger(__name__)
+
+SVG_NS = "http://www.w3.org/2000/svg"
+KR_NS = "https://www.kerykeion.net/"
+ET.register_namespace("", SVG_NS)
+ET.register_namespace("kr", KR_NS)
+ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
 def _to_model(subject):
@@ -70,12 +78,36 @@ def generate_birth_chart_svg_modern(
     return drawer.generate_svg_string()
 
 
+def _hide_synastry_houses_and_times(svg: str) -> str:
+    # The drawer inserts names and cities verbatim alongside XML character references.
+    svg = re.sub(r"&(?!#\d+;|#x[\da-fA-F]+;|amp;|lt;|gt;|quot;|apos;)", "&amp;", svg)
+    root = ET.fromstring(svg)
+    node = f"{{{KR_NS}}}node"
+    house_nodes = {
+        "Cusp", "CuspRing", "HouseRing", "Houses_Wheel", "House_Comparison_Table",
+        "Main_Houses_Grid", "Secondary_Houses_Grid", "Bottom_Left_Text_3",
+    }
+    for parent in root.iter():
+        planet_ring = parent.get(node) == "PlanetRing"
+        for child in list(parent):
+            kind = child.get(node)
+            # The modern wheel draws house dividers directly inside each planet ring.
+            if kind in house_nodes or (planet_ring and child.tag == f"{{{SVG_NS}}}line"):
+                parent.remove(child)
+            elif kind in ("Top_Left_Text_2", "Top_Left_Text_5") and child.text:
+                child.text = child.text.partition(" ")[0]
+            elif kind == "ChartPoint":
+                child.attrib.pop(f"{{{KR_NS}}}house", None)
+    return ET.tostring(root, encoding="unicode")
+
+
 def generate_synastry_chart_svg(
     subject_one: AstrologicalSubject,
     subject_two: AstrologicalSubject,
     theme: str = "light",
     language: str = "EN",
     style: str = "modern",
+    hide_axes: bool = False,
 ) -> str:
     if style == "modern":
         chart_data = ChartDataFactory.create_synastry_chart_data(
@@ -83,7 +115,8 @@ def generate_synastry_chart_svg(
             _to_model(subject_two),
         )
         drawer = ChartDrawer(chart_data, theme=theme, chart_language=language, style="modern")
-        return drawer.generate_svg_string()
+        svg = drawer.generate_svg_string()
+        return _hide_synastry_houses_and_times(svg) if hide_axes else svg
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
@@ -102,7 +135,8 @@ def generate_synastry_chart_svg(
             svg_files = [f for f in os.listdir(temp_dir) if f.endswith('.svg')]
             if svg_files:
                 with open(os.path.join(temp_dir, svg_files[0]), 'r', encoding='utf-8') as f:
-                    return f.read()
+                    svg = f.read()
+                    return _hide_synastry_houses_and_times(svg) if hide_axes else svg
             else:
                 raise FileNotFoundError("Failed to generate synastry SVG chart")
 

@@ -69,6 +69,7 @@ class SynastryChartResponse(BaseModel):
 
     svg: Optional[str] = Field(None, description="Synastry chart SVG")
     data: SynastryDataResponse = Field(..., description="Synastry chart data with aspects")
+    hide_axes: bool = False
 
 
 class TransitChartResponse(BaseModel):
