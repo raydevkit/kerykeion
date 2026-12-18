@@ -105,7 +105,9 @@ def without_axes(aspects):
 def test_synastry_hide_axes(client, mode, style):
     url = f"/api/v1/synastry/{mode}"
     payload = {"subject_one": LISBON, "subject_two": {**PARTNER, "city": "A & B"}, "config": {"style": style}}
-    default = client.post(url, json=payload).json()
+    response = client.post(url, json=payload)
+    assert response.status_code == 200, response.text
+    default = response.json()
     response = client.post(url, json={**payload, "hide_axes": True})
     assert response.status_code == 200, response.text
     hidden = response.json()
@@ -119,9 +121,12 @@ def test_synastry_hide_axes(client, mode, style):
         root = ET.fromstring(hidden["svg"])
         ns = {"svg": "http://www.w3.org/2000/svg", "kr": "https://www.kerykeion.net/"}
         assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        assert root.find(".//svg:style", ns) is not None
+        assert root.find(".//svg:defs", ns) is not None
+        assert root.findtext(".//*[@kr:node='Top_Left_Text_4']", namespaces=ns) == "A & B, PT"
         house_nodes = {
             "Cusp", "CuspRing", "HouseRing", "HouseNumber", "Houses_Wheel", "House_Comparison_Table",
-            "Main_Houses_Grid", "Secondary_Houses_Grid",
+            "Main_Houses_Grid", "Secondary_Houses_Grid", "Bottom_Left_Text_3",
         }
         assert house_nodes.isdisjoint(element.get("{https://www.kerykeion.net/}node") for element in root.iter())
         assert not root.findall(".//*[@kr:node='PlanetRing']/svg:line", ns)
@@ -139,6 +144,20 @@ def test_synastry_hide_axes(client, mode, style):
     else:
         assert hidden["aspect_count"] == len(hidden["aspects"])
     assert hidden["aspects"] == without_axes(default["aspects"])
+
+
+@pytest.mark.parametrize("style", ["modern", "classic"])
+def test_synastry_hide_axes_xml_text(client, style):
+    subject = {**LISBON, "name": 'Alice<Bob "B" ]]>', "city": "C < D ]]>", "nation": "P&T"}
+    payload = {"subject_one": subject, "subject_two": PARTNER, "config": {"style": style}, "hide_axes": True}
+    response = client.post("/api/v1/synastry/chart", json=payload)
+    assert response.status_code == 200, response.text
+    chart = response.json()
+    root = ET.fromstring(chart["svg"])
+    ns = {"kr": "https://www.kerykeion.net/"}
+    assert root.findtext(".//*[@kr:node='Top_Left_Text_0']", namespaces=ns) == subject["name"] + ":"
+    assert root.findtext(".//*[@kr:node='Top_Left_Text_1']", namespaces=ns) == "C < D ]]>, P&T"
+    assert chart["data"]["subject_one_chart"]["name"] == subject["name"]
 
 
 def test_relationship_hide_axes(client, monkeypatch):
