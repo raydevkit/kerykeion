@@ -30,14 +30,16 @@ def generate_synastry_chart(
             request.subject_one,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         subject_two = create_astrological_subject(
             request.subject_two,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         # Generate SVG chart
@@ -47,17 +49,19 @@ def generate_synastry_chart(
             theme=request.config.theme,
             language=request.config.language,
             style=request.config.style,
+            hide_axes=request.hide_axes,
         )
 
         # Get synastry aspects
         aspects = get_synastry_aspects(subject_one, subject_two)
 
         # Convert subjects to dict for response
-        subject_one_data = subject_to_dict(subject_one)
-        subject_two_data = subject_to_dict(subject_two)
+        subject_one_data = subject_to_dict(subject_one, include_houses=not request.hide_axes)
+        subject_two_data = subject_to_dict(subject_two, include_houses=not request.hide_axes)
 
         return SynastryChartResponse(
             svg=svg_content,
+            hide_axes=request.hide_axes,
             data=SynastryDataResponse(
                 subject_one_chart=subject_one_data,
                 subject_two_chart=subject_two_data,
@@ -104,14 +108,16 @@ def get_synastry_data(
             request.subject_one,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         subject_two = create_astrological_subject(
             request.subject_two,
             zodiac_type=request.config.zodiac_type,
             house_system=request.config.house_system,
-            sidereal_mode=request.config.sidereal_mode
+            sidereal_mode=request.config.sidereal_mode,
+            hide_axes=request.hide_axes,
         )
 
         # Get synastry aspects

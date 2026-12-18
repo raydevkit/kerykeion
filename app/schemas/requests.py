@@ -48,6 +48,12 @@ class SynastryRequest(BaseModel):
     subject_one: SubjectInput = Field(..., description="First person's birth data")
     subject_two: SubjectInput = Field(..., description="Second person's birth data")
     config: ChartConfig = Field(default_factory=ChartConfig)
+    hide_axes: bool = Field(
+        False,
+        description="Exclude both subjects' Ascendant, Medium_Coeli, Descendant and Imum_Coeli "
+        "from the chart, aspects and relationship score. Omit houses and house placements from "
+        "chart data and hide houses and birth times in the SVG.",
+    )
 
     class Config:
         json_schema_extra = {

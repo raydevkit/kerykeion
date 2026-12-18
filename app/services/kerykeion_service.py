@@ -11,9 +11,10 @@ import warnings
 with warnings.catch_warnings():
     warnings.simplefilter("ignore", DeprecationWarning)
     from kerykeion import AstrologicalSubject, SynastryAspects, CompositeSubjectFactory
-from kerykeion.aspects.aspects_factory import AspectsFactory
+from kerykeion.aspects.aspects_factory import AXES_LIST, AspectsFactory
 from kerykeion.astrological_subject_factory import DEFAULT_GEONAMES_CACHE_EXPIRE_AFTER_DAYS, LocationData
 from kerykeion.schemas.kr_models import AstrologicalSubjectModel, CompositeSubjectModel
+from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS
 from app.schemas.common import SubjectInput
 from app.core.config import settings as app_settings
 from app.utils.validators import normalize_house_system, normalize_zodiac_type
@@ -28,7 +29,8 @@ SWE_LOCK = threading.Lock()
 
 
 def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = "Tropic",
-                                house_system: str = "P", sidereal_mode: Optional[str] = None) -> AstrologicalSubject:
+                                house_system: str = "P", sidereal_mode: Optional[str] = None,
+                                hide_axes: bool = False) -> AstrologicalSubject:
     """
     Create an AstrologicalSubject instance from SubjectInput.
 
@@ -41,6 +43,7 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
                      P=Placidus, K=Koch, W=Whole Sign, E=Equal, C=Campanus,
                      R=Regiomontanus, O=Porphyrius, M=Morinus
         sidereal_mode: Sidereal mode if using Sidereal zodiac
+        hide_axes: Exclude the four axes from the subject's active points
 
     Returns:
         AstrologicalSubject instance
@@ -77,11 +80,12 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
             zodiac_type=normalized_zodiac,
             houses_system_identifier=normalized_house_system,
             sidereal_mode=sidereal_mode,
+            active_points=[point for point in DEFAULT_ACTIVE_POINTS if point not in AXES_LIST] if hide_axes else None,
             geonames_username=app_settings.GEONAMES_USERNAME,
         )
 
 
-def extract_planet_data(subject: AstrologicalSubject) -> List[Dict[str, Any]]:
+def extract_planet_data(subject: AstrologicalSubject, include_houses: bool = True) -> List[Dict[str, Any]]:
     """
     Extract planet data from AstrologicalSubject.
 
@@ -108,7 +112,7 @@ def extract_planet_data(subject: AstrologicalSubject) -> List[Dict[str, Any]]:
                 'sign': planet_obj.get('sign', ''),
                 'position': planet_obj.get('position', 0.0),
                 'abs_pos': planet_obj.get('abs_pos', 0.0),
-                'house': planet_obj.get('house', None),
+                'house': planet_obj.get('house', None) if include_houses else None,
                 'retrograde': planet_obj.get('retrograde', False),
                 'element': planet_obj.get('element', ''),
                 'quality': planet_obj.get('quality', ''),
@@ -235,7 +239,7 @@ def create_composite_subject(subject_one: AstrologicalSubject, subject_two: Astr
     return composite
 
 
-def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
+def subject_to_dict(subject: AstrologicalSubject, include_houses: bool = True) -> Dict[str, Any]:
     """
     Convert AstrologicalSubject to dictionary format.
     Handles both regular AstrologicalSubject and CompositeSubjectModel.
@@ -249,13 +253,12 @@ def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
     # Helper function to convert Pydantic models to dicts
     def to_dict(obj):
         if hasattr(obj, 'model_dump'):
-            return obj.model_dump()
+            obj = obj.model_dump()
         elif hasattr(obj, 'dict'):
-            return obj.dict()
-        elif isinstance(obj, dict):
-            return obj
-        else:
-            return obj
+            obj = obj.dict()
+        if not include_houses and isinstance(obj, dict):
+            return {**obj, 'house': None}
+        return obj
 
     # Check if this is a CompositeSubjectModel (doesn't have year/month/day directly)
     is_composite = hasattr(subject, 'composite_chart_type')
@@ -272,8 +275,8 @@ def subject_to_dict(subject: AstrologicalSubject) -> Dict[str, Any]:
         'uranus': to_dict(subject.uranus),
         'neptune': to_dict(subject.neptune),
         'pluto': to_dict(subject.pluto),
-        'planets': extract_planet_data(subject),
-        'houses': extract_house_data(subject),
+        'planets': extract_planet_data(subject, include_houses=include_houses),
+        'houses': extract_house_data(subject) if include_houses else [],
         'aspects': extract_aspect_data(subject),
     }
 

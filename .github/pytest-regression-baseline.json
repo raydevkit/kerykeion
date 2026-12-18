@@ -1,5 +1,5 @@
 {
-  "base_sha": "8ed9fcc11c803d01bb284535a819bbc8aec50d89",
+  "base_sha": "02d433a6cbf6aafc7de8b5eb01a1836d2f321fda",
   "failed": [
     "tests/aspects/test_natal_aspects.py::TestNatalAspects::test_relevant_aspects",
     "tests/aspects/test_natal_aspects.py::TestNatalAspects::test_relevant_aspects_length",
