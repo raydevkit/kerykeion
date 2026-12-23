@@ -7,6 +7,7 @@ Helper functions for astrological calculations and data processing.
 from typing import Dict, Any, Optional
 from datetime import datetime, timedelta, timezone as datetime_timezone
 import math
+import pytz
 import swisseph as swe
 from kerykeion.moon_phase_details.utils import configure_ephemeris_path
 from kerykeion.utilities import datetime_to_julian, julian_to_datetime
@@ -78,16 +79,19 @@ def get_current_sky_positions(timezone: str = "UTC", longitude: float = 0.0, lat
     """
     try:
         now = datetime.utcnow()
+        # The subject reads the clock of `timezone`, so it gets the hour there, not the UTC one.
+        local = pytz.utc.localize(now).astimezone(pytz.timezone(timezone))
 
         # Create a subject for the current moment
         with SWE_LOCK:
             current_subject = AstrologicalSubject(
                 name="Current Sky",
-                year=now.year,
-                month=now.month,
-                day=now.day,
-                hour=now.hour,
-                minute=now.minute,
+                year=local.year,
+                month=local.month,
+                day=local.day,
+                hour=local.hour,
+                minute=local.minute,
+                is_dst=bool(local.dst()),
                 lng=longitude,
                 lat=latitude,
                 tz_str=timezone,
@@ -194,15 +198,18 @@ def get_detailed_moon_phase(timezone: str = "UTC", longitude: float = 0.0, latit
     """
     try:
         now = datetime.utcnow()
+        # The subject reads the clock of `timezone`, so it gets the hour there, not the UTC one.
+        local = pytz.utc.localize(now).astimezone(pytz.timezone(timezone))
 
         with SWE_LOCK:
             subject = AstrologicalSubjectFactory.from_birth_data(
                 name="Moon Phase",
-                year=now.year,
-                month=now.month,
-                day=now.day,
-                hour=now.hour,
-                minute=now.minute,
+                year=local.year,
+                month=local.month,
+                day=local.day,
+                hour=local.hour,
+                minute=local.minute,
+                is_dst=bool(local.dst()),
                 lng=longitude,
                 lat=latitude,
                 tz_str=timezone,

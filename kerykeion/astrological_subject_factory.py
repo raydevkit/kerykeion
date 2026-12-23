@@ -1016,6 +1016,7 @@ class AstrologicalSubjectFactory:
             hour=local_datetime.hour,
             minute=local_datetime.minute,
             seconds=local_datetime.second,
+            is_dst=bool(local_datetime.dst()),
             city=city,
             nation=nation,
             lng=lng,
