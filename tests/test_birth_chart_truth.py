@@ -4,7 +4,7 @@ The fixture was not made with this library: Sun and Moon come from NASA's JPL DE
 the Placidus formula, and the UTC time from the IANA time zone data 2026f.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 
@@ -89,16 +89,19 @@ def test_sky_answers_on_the_nights_the_clocks_change(monkeypatch, utc):
             assert _apart(rome, true) < 0.001
 
 
-def test_utc_moment_keeps_its_hour_when_the_local_clock_repeats_it():
-    first = datetime(2026, 10, 25, 0, 30, tzinfo=timezone.utc)
-    for moment in (first, first + timedelta(hours=1)):
+@pytest.mark.parametrize(
+    "zone, first",
+    [
+        ("Europe/Rome", "2026-10-25T00:30:00+00:00"),
+        # The clock went back here without a change of summer time.
+        ("Europe/London", "1971-10-31T01:47:00+00:00"),
+        ("Europe/Moscow", "2014-10-25T21:30:00+00:00"),
+    ],
+)
+def test_utc_moment_keeps_its_hour_when_the_local_clock_repeats_it(zone, first):
+    for moment in (datetime.fromisoformat(first), datetime.fromisoformat(first) + timedelta(hours=1)):
         subject = AstrologicalSubjectFactory.from_iso_utc_time(
-            name="Return",
-            iso_utc_time=moment.isoformat(),
-            tz_str="Europe/Rome",
-            lng=12.5,
-            lat=41.9,
-            online=False,
+            name="Return", iso_utc_time=moment.isoformat(), tz_str=zone, lng=12.5, lat=41.9, online=False
         )
         assert datetime.fromisoformat(subject.iso_formatted_utc_datetime) == moment
 

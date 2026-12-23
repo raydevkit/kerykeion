@@ -1016,7 +1016,8 @@ class AstrologicalSubjectFactory:
             hour=local_datetime.hour,
             minute=local_datetime.minute,
             seconds=local_datetime.second,
-            is_dst=bool(local_datetime.dst()),
+            # True picks the first pass of a doubled hour, whatever the summer time flag says.
+            is_dst=local_time.localize(local_datetime.replace(tzinfo=None), is_dst=True) == local_datetime,
             city=city,
             nation=nation,
             lng=lng,

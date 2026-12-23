@@ -75,8 +75,8 @@ def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = 
             lng=lng,
             lat=lat,
             tz_str=tz_str,
-            # On the two nights a year the clocks change, an hour happens twice or not at all: read it as winter
-            # time instead of refusing the birth. Every other hour ignores this flag.
+            # On the two nights a year the clocks change, an hour happens twice or not at all: read it in the
+            # zone's standard time instead of refusing the birth. Every other hour ignores this flag.
             is_dst=False,
             city=subject_input.city or "Unknown",
             nation=nation,
