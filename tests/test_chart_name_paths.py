@@ -1,5 +1,6 @@
 """A subject's name is text, never a path: any name renders and no chart is written to disk."""
 
+import json
 import tempfile
 from xml.etree import ElementTree as ET
 
@@ -42,3 +43,33 @@ def test_classic_chart_never_uses_the_name_as_a_path(endpoint, second_key, name,
     assert response.status_code == 200, response.text
     ET.fromstring(response.json()["svg"])
     assert set(tmp_path.rglob("*")) == before
+
+
+@pytest.mark.parametrize("hide_axes", [False, True])
+@pytest.mark.parametrize("bad", ["\x00", "\x07", "\x01", "\uffff", "\ud800"], ids=ascii)
+def test_characters_xml_forbids_are_dropped_from_the_request(bad, hide_axes):
+    first = {**PLACE, "name": f"An{bad}na", "city": f"Ro{bad}me", "nation": f"I{bad}T", "year": 1992}
+    body = {"subject_one": first, "subject_two": {**PLACE, "name": "שרה 👩‍🚀", "year": 1990}, "hide_axes": hide_axes}
+
+    config = Settings(ENVIRONMENT="test", API_KEY="name-path-test", _env_file=None)
+    with TestClient(create_app(config), headers={"X-API-Key": config.API_KEY}) as client:
+        # ASCII JSON: a lone surrogate can only arrive as an escape.
+        response = client.post(
+            "/api/v1/synastry/chart", content=json.dumps(body), headers={"Content-Type": "application/json"}
+        )
+
+    assert response.status_code == 200, response.text
+    svg = response.json()["svg"]
+    ET.fromstring(svg)
+    assert "Anna" in svg and "Rome, IT" in svg and "שרה 👩‍🚀" in svg
+
+
+def test_characters_xml_forbids_are_dropped_from_the_return_location():
+    place = {"longitude": 12.4964, "latitude": 41.9028, "timezone": "Europe/Rome", "city": "Ro\ud800me", "nation": "I\x07T"}
+    body = {"subject": {**PLACE, "name": "Anna", "year": 1992}, "year": 2027, "location": place}
+    config = Settings(ENVIRONMENT="test", API_KEY="name-path-test", _env_file=None)
+    with TestClient(create_app(config), headers={"X-API-Key": config.API_KEY}) as client:
+        response = client.post(
+            "/api/v1/return/solar", content=json.dumps(body), headers={"Content-Type": "application/json"}
+        )
+    assert response.status_code == 200, response.text

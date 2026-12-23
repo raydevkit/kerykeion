@@ -6,6 +6,7 @@ import pytest
 
 from kerykeion import AstrologicalSubjectFactory, ChartDataFactory, CompositeSubjectFactory
 from kerykeion.charts.chart_drawer import ChartDrawer
+from kerykeion.charts.charts_utils import escape_svg_text
 
 SVG = "{http://www.w3.org/2000/svg}"
 CHART_TYPES = ["Natal", "Synastry", "Transit", "Composite"]
@@ -96,3 +97,16 @@ def test_ordinary_names_are_left_untouched(chart_type, variant):
         render("Zoe DQAngelo", "Sao Paulo").replace("Zoe DQAngelo", "Zoë D'Àngelò").replace("Sao Paulo", "São Paulo")
         .replace("Zoe", "Zoë")
     )
+
+
+@pytest.mark.parametrize("bad", ["\x00", "\x07", "\x01", "\x1f", "\ufffe", "\uffff", "\ud800"], ids=ascii)
+def test_characters_xml_forbids_are_dropped(bad):
+    svg = RENDERERS["classic"](drawer("Natal", subject(f"An{bad}na", f"Ro{bad}me"), None))
+    shown = texts(svg)
+    assert shown[0].startswith("Anna - ")
+    assert "Rome, IT" in shown
+
+
+def test_allowed_characters_are_kept():
+    text = "Zoë 👩‍🚀 שרה 李\t\n\r\x85\ue000\ufffd"
+    assert escape_svg_text(text) == text

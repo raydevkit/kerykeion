@@ -4,14 +4,19 @@ Common Pydantic Schemas
 Shared schemas used across multiple endpoints.
 """
 
-from pydantic import BaseModel, Field
-from typing import Optional
+from pydantic import AfterValidator, BaseModel, Field
+from typing import Annotated, Optional
+
+from kerykeion.charts.charts_utils import drop_xml_forbidden
+
+# Responses echo this text, and a lone surrogate cannot be encoded as UTF-8.
+CleanText = Annotated[str, AfterValidator(drop_xml_forbidden)]
 
 
 class SubjectInput(BaseModel):
     """Input schema for astrological subject (birth data)"""
 
-    name: str = Field(..., description="Subject's name")
+    name: CleanText = Field(..., description="Subject's name")
     year: int = Field(..., ge=1800, le=2100, description="Birth year")
     month: int = Field(..., ge=1, le=12, description="Birth month (1-12)")
     day: int = Field(..., ge=1, le=31, description="Birth day (1-31)")
@@ -19,8 +24,8 @@ class SubjectInput(BaseModel):
     minute: int = Field(..., ge=0, le=59, description="Birth minute (0-59)")
 
     # Location - either city/nation OR lng/lat/timezone
-    city: Optional[str] = Field(None, description="Birth city name")
-    nation: Optional[str] = Field(None, description="Birth nation code (e.g., 'US')")
+    city: Optional[CleanText] = Field(None, description="Birth city name")
+    nation: Optional[CleanText] = Field(None, description="Birth nation code (e.g., 'US')")
 
     # Or provide coordinates directly (recommended for offline mode)
     longitude: Optional[float] = Field(None, ge=-180, le=180, description="Longitude")

@@ -17,6 +17,7 @@ The module is organized in the following sections:
 
 import datetime
 import math
+import re
 from typing import Literal, Mapping, Optional, Sequence, Union
 from xml.sax.saxutils import escape
 
@@ -1664,10 +1665,19 @@ def draw_transit_aspect_grid(
 # =============================================================================
 
 
+# Everything outside the XML 1.0 "Char" range: such a character is invalid even when escaped.
+_XML_FORBIDDEN = re.compile("[^\\t\\n\\r\\x20-\\ud7ff\\ue000-\\ufffd\\U00010000-\\U0010ffff]")
+
+
+def drop_xml_forbidden(text: str) -> str:
+    """Remove the characters XML 1.0 cannot carry (control characters, lone surrogates, U+FFFE, U+FFFF)."""
+    return _XML_FORBIDDEN.sub("", text)
+
+
 def escape_svg_text(text: str) -> str:
     """Escape plain text for an SVG text node. Shorten the text first, so an entity is never cut."""
     # Double quotes too: the SVG post-processing turns every raw one into a single quote.
-    return escape(text, {'"': "&quot;"})
+    return escape(drop_xml_forbidden(text), {'"': "&quot;"})
 
 
 def format_location_string(location: str, max_length: int = 35) -> str:
