@@ -18,6 +18,7 @@ The module is organized in the following sections:
 import datetime
 import math
 from typing import Literal, Mapping, Optional, Sequence, Union
+from xml.sax.saxutils import escape
 
 from kerykeion.schemas import ChartType, KerykeionException
 from kerykeion.schemas.kr_literals import AstrologicalPoint
@@ -1268,7 +1269,7 @@ def draw_transit_aspect_list(
 
     out = f'<g transform="translate({translate_x},{translate_y})">'
     out += (
-        f'<text y="-15" x="0" style="fill: var(--kerykeion-chart-color-paper-0); font-size: 14px;">{grid_title}:</text>'
+        f'<text y="-15" x="0" style="fill: var(--kerykeion-chart-color-paper-0); font-size: 14px;">{escape_svg_text(grid_title)}:</text>'
     )
     out += inner_path
     out += "</g>"
@@ -1446,7 +1447,7 @@ def draw_main_planet_grid(
     if chart_type in ("Synastry", "Transit", "DualReturnChart"):
         svg_output += (
             f'<g transform="translate(0, {HEADER_Y})">'
-            f'<text style="fill:{text_color}; font-size: 14px;">{planets_and_houses_grid_title} {subject_name}</text>'
+            f'<text style="fill:{text_color}; font-size: 14px;">{planets_and_houses_grid_title} {escape_svg_text(subject_name)}</text>'
             f"</g>"
         )
 
@@ -1528,7 +1529,7 @@ def draw_secondary_planet_grid(
 
     svg_output += (
         f'<g transform="translate({header_x_offset}, {HEADER_Y})">'
-        f'<text style="fill:{text_color}; font-size: 14px;">{header_text}</text>'
+        f'<text style="fill:{text_color}; font-size: 14px;">{escape_svg_text(header_text)}</text>'
         f"</g>"
     )
 
@@ -1661,6 +1662,12 @@ def draw_transit_aspect_grid(
 # FORMATTING UTILITIES
 # Helper functions for formatting location and datetime strings for display.
 # =============================================================================
+
+
+def escape_svg_text(text: str) -> str:
+    """Escape plain text for an SVG text node. Shorten the text first, so an entity is never cut."""
+    # Double quotes too: the SVG post-processing turns every raw one into a single quote.
+    return escape(text, {'"': "&quot;"})
 
 
 def format_location_string(location: str, max_length: int = 35) -> str:
@@ -1848,9 +1855,9 @@ def draw_house_comparison_grid(
     line_increment = 10
     svg_output += (
         f'<g transform="translate(0,{line_increment})">'
-        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{return_point_label}</text>'
-        f'<text text-anchor="start" x="77" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{return_label}</text>'
-        f'<text text-anchor="start" x="132" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{radix_label}</text>'
+        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(return_point_label)}</text>'
+        f'<text text-anchor="start" x="77" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(return_label)}</text>'
+        f'<text text-anchor="start" x="132" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(radix_label)}</text>'
         f"</g>"
     )
     line_increment += 15
@@ -1933,7 +1940,7 @@ def draw_single_house_comparison_grid(
     line_increment = 10
     svg_output += (
         f'<g transform="translate(0,{line_increment})">'
-        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{return_point_label}</text>'
+        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(return_point_label)}</text>'
         f'<text text-anchor="start" x="77" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{natal_house_label}</text>'
         f"</g>"
     )
@@ -2012,8 +2019,8 @@ def draw_cusp_comparison_grid(
     line_increment = 10
     svg_output += (
         f'<g transform="translate(0,{line_increment})">'
-        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{owner_cusp_label}</text>'
-        f'<text text-anchor="start" x="70" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{projected_house_label}</text>'
+        f'<text text-anchor="start" x="0" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(owner_cusp_label)}</text>'
+        f'<text text-anchor="start" x="70" style="fill:{text_color}; font-weight: bold; font-size: 10px;">{escape_svg_text(projected_house_label)}</text>'
         f"</g>"
     )
     line_increment += 15
