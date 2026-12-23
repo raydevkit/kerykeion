@@ -8,7 +8,7 @@ from datetime import date
 from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
-from app.schemas.common import SubjectInput, ChartConfig
+from app.schemas.common import CleanText, SubjectInput, ChartConfig
 
 
 class BirthChartRequest(BaseModel):
@@ -112,8 +112,8 @@ class ReturnLocation(BaseModel):
     longitude: float = Field(..., ge=-180, le=180)
     latitude: float = Field(..., ge=-90, le=90)
     timezone: str = Field(..., description="Timezone string (e.g., 'Europe/Rome')")
-    city: Optional[str] = None
-    nation: Optional[str] = None
+    city: Optional[CleanText] = None
+    nation: Optional[CleanText] = None
 
 
 class SolarReturnRequest(BaseModel):

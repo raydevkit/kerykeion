@@ -8,12 +8,9 @@ Falls back to legacy KerykeionChartSVG for compatibility.
 from kerykeion import AstrologicalSubject, KerykeionChartSVG
 from kerykeion.charts.chart_drawer import ChartDrawer
 from kerykeion.chart_data_factory import ChartDataFactory
-import tempfile
-import os
 import logging
 import warnings
 from xml.etree import ElementTree as ET
-from xml.sax.saxutils import escape
 
 logger = logging.getLogger(__name__)
 
@@ -41,30 +38,14 @@ def generate_birth_chart_svg(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chart = KerykeionChartSVG(
-                subject,
-                chart_type="Natal",
-                new_output_directory=temp_dir,
-                theme=theme,
-                chart_language=language,
-            )
+        chart = KerykeionChartSVG(
+            subject,
+            chart_type="Natal",
+            theme=theme,
+            chart_language=language,
+        )
 
-            chart.makeSVG()
-
-            svg_filename = f"{subject.name} - Natal Chart.svg"
-            svg_path = os.path.join(temp_dir, svg_filename)
-
-            if os.path.exists(svg_path):
-                with open(svg_path, 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                svg_files = [f for f in os.listdir(temp_dir) if f.endswith('.svg')]
-                if svg_files:
-                    with open(os.path.join(temp_dir, svg_files[0]), 'r', encoding='utf-8') as f:
-                        return f.read()
-                else:
-                    raise FileNotFoundError("Failed to generate SVG chart")
+        return chart.makeTemplate()
 
 
 def generate_birth_chart_svg_modern(
@@ -78,23 +59,7 @@ def generate_birth_chart_svg_modern(
     return drawer.generate_svg_string()
 
 
-# The drawer truncates names and rewrites quotes. Use single characters forbidden
-# in XML 1.0 until rendering is done so truncation cannot split an entity.
-_XML_MARKERS = {"&": "\x01", "<": "\x02", ">": "\x03", '"': "\x04", "'": "\x05"}
-
-
-def _svg_subject(subject):
-    model = _to_model(subject)
-    markers = str.maketrans(_XML_MARKERS)
-    return model.model_copy(update={
-        field: getattr(model, field).translate(markers)
-        for field in ("name", "city", "nation")
-    })
-
-
 def _hide_synastry_houses_and_times(svg: str) -> str:
-    for char, marker in _XML_MARKERS.items():
-        svg = svg.replace(marker, escape(char, {'"': "&quot;", "'": "&apos;"}))
     root = ET.fromstring(svg)
     node = f"{{{KR_NS}}}node"
     house_nodes = {
@@ -123,10 +88,6 @@ def generate_synastry_chart_svg(
     style: str = "modern",
     hide_axes: bool = False,
 ) -> str:
-    if hide_axes:
-        subject_one = _svg_subject(subject_one)
-        subject_two = _svg_subject(subject_two)
-
     if style == "modern":
         chart_data = ChartDataFactory.create_synastry_chart_data(
             _to_model(subject_one),
@@ -138,26 +99,16 @@ def generate_synastry_chart_svg(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chart = KerykeionChartSVG(
-                subject_one,
-                chart_type="Synastry",
-                second_obj=subject_two,
-                new_output_directory=temp_dir,
-                theme=theme,
-                chart_language=language,
-            )
+        chart = KerykeionChartSVG(
+            subject_one,
+            chart_type="Synastry",
+            second_obj=subject_two,
+            theme=theme,
+            chart_language=language,
+        )
 
-            if hide_axes:
-                return _hide_synastry_houses_and_times(chart.makeTemplate())
-            chart.makeSVG()
-
-            svg_files = [f for f in os.listdir(temp_dir) if f.endswith('.svg')]
-            if svg_files:
-                with open(os.path.join(temp_dir, svg_files[0]), 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                raise FileNotFoundError("Failed to generate synastry SVG chart")
+        svg = chart.makeTemplate()
+        return _hide_synastry_houses_and_times(svg) if hide_axes else svg
 
 
 def generate_transit_chart_svg(
@@ -177,24 +128,15 @@ def generate_transit_chart_svg(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chart = KerykeionChartSVG(
-                natal_subject,
-                chart_type="Transit",
-                second_obj=transit_subject,
-                new_output_directory=temp_dir,
-                theme=theme,
-                chart_language=language,
-            )
+        chart = KerykeionChartSVG(
+            natal_subject,
+            chart_type="Transit",
+            second_obj=transit_subject,
+            theme=theme,
+            chart_language=language,
+        )
 
-            chart.makeSVG()
-
-            svg_files = [f for f in os.listdir(temp_dir) if f.endswith('.svg')]
-            if svg_files:
-                with open(os.path.join(temp_dir, svg_files[0]), 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                raise FileNotFoundError("Failed to generate transit SVG chart")
+        return chart.makeTemplate()
 
 
 def generate_composite_chart_svg(
@@ -210,47 +152,11 @@ def generate_composite_chart_svg(
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chart = KerykeionChartSVG(
-                composite_subject,
-                chart_type="Composite",
-                new_output_directory=temp_dir,
-                theme=theme,
-                chart_language=language,
-            )
+        chart = KerykeionChartSVG(
+            composite_subject,
+            chart_type="Composite",
+            theme=theme,
+            chart_language=language,
+        )
 
-            chart.makeSVG()
-
-            svg_files = [f for f in os.listdir(temp_dir) if f.endswith('.svg')]
-            if svg_files:
-                with open(os.path.join(temp_dir, svg_files[0]), 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                raise FileNotFoundError("Failed to generate composite SVG chart")
-
-
-def generate_chart_wheel_only(
-    subject: AstrologicalSubject,
-    theme: str = "light",
-    language: str = "EN",
-) -> str:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        with tempfile.TemporaryDirectory() as temp_dir:
-            chart = KerykeionChartSVG(
-                subject,
-                new_output_directory=temp_dir,
-                theme=theme,
-                chart_language=language,
-            )
-
-            chart.makeWheelOnlySVG()
-
-            svg_filename = f"{subject.name}_Wheel_Only.svg"
-            svg_path = os.path.join(temp_dir, svg_filename)
-
-            if os.path.exists(svg_path):
-                with open(svg_path, 'r', encoding='utf-8') as f:
-                    return f.read()
-            else:
-                raise FileNotFoundError("Failed to generate wheel SVG")
+        return chart.makeTemplate()

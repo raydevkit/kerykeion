@@ -72,6 +72,7 @@ from kerykeion.charts.charts_utils import (
     draw_secondary_house_grid,
     draw_main_planet_grid,
     draw_secondary_planet_grid,
+    escape_svg_text,
     format_location_string,
     format_datetime_with_timezone,
 )
@@ -564,7 +565,7 @@ class NatalChartRenderer(BaseChartRenderer):
         lat_str, lon_str = builder.build_location_coordinates(d.geolat, d.geolon)
 
         template_dict["top_left_0"] = f"{self._translate('location', 'Location')}:"
-        template_dict["top_left_1"] = f"{d.first_obj.city}, {d.first_obj.nation}"
+        template_dict["top_left_1"] = escape_svg_text(f"{d.first_obj.city}, {d.first_obj.nation}")
         template_dict["top_left_2"] = f"{self._translate('latitude', 'Latitude')}: {lat_str}"
         template_dict["top_left_3"] = f"{self._translate('longitude', 'Longitude')}: {lon_str}"
         template_dict["top_left_4"] = format_datetime_with_timezone(d.first_obj.iso_formatted_local_datetime)
@@ -630,12 +631,12 @@ class CompositeChartRenderer(BaseChartRenderer):
             use_abbreviations=True,
         )
 
-        template_dict["top_left_0"] = f"{d.first_obj.first_subject.name}"  # type: ignore[union-attr]
+        template_dict["top_left_0"] = escape_svg_text(d.first_obj.first_subject.name)  # type: ignore[union-attr]
         template_dict["top_left_1"] = datetime.fromisoformat(
             d.first_obj.first_subject.iso_formatted_local_datetime  # type: ignore[union-attr]
         ).strftime("%Y-%m-%d %H:%M")
         template_dict["top_left_2"] = f"{first_lat} {first_lng}"
-        template_dict["top_left_3"] = d.first_obj.second_subject.name  # type: ignore[union-attr]
+        template_dict["top_left_3"] = escape_svg_text(d.first_obj.second_subject.name)  # type: ignore[union-attr]
         template_dict["top_left_4"] = datetime.fromisoformat(
             d.first_obj.second_subject.iso_formatted_local_datetime  # type: ignore[union-attr]
         ).strftime("%Y-%m-%d %H:%M")
@@ -779,10 +780,10 @@ class TransitChartRenderer(BaseChartRenderer):
             transit_place = f"{format_location_string(d.second_obj.city)}, {d.second_obj.nation}"
 
         template_dict["top_left_0"] = f"{self._translate('chart_info_natal_label', 'Natal')}: {natal_dt}"
-        template_dict["top_left_1"] = natal_place
+        template_dict["top_left_1"] = escape_svg_text(natal_place)
         template_dict["top_left_2"] = f"{natal_lat}  ·  {natal_lon}"
         template_dict["top_left_3"] = f"{self._translate('chart_info_transit_label', 'Transit')}: {transit_dt}"
-        template_dict["top_left_4"] = transit_place
+        template_dict["top_left_4"] = escape_svg_text(transit_place)
         template_dict["top_left_5"] = f"{transit_lat}  ·  {transit_lon}"
 
         # Bottom left section
@@ -974,11 +975,11 @@ class SynastryChartRenderer(BaseChartRenderer):
         d = self.drawer
         builder = InfoSectionBuilder(d)
 
-        template_dict["top_left_0"] = f"{d.first_obj.name}:"
-        template_dict["top_left_1"] = f"{d.first_obj.city}, {d.first_obj.nation}"
+        template_dict["top_left_0"] = escape_svg_text(f"{d.first_obj.name}:")
+        template_dict["top_left_1"] = escape_svg_text(f"{d.first_obj.city}, {d.first_obj.nation}")
         template_dict["top_left_2"] = format_datetime_with_timezone(d.first_obj.iso_formatted_local_datetime)
-        template_dict["top_left_3"] = f"{d.second_obj.name}: "
-        template_dict["top_left_4"] = f"{d.second_obj.city}, {d.second_obj.nation}"
+        template_dict["top_left_3"] = escape_svg_text(f"{d.second_obj.name}: ")
+        template_dict["top_left_4"] = escape_svg_text(f"{d.second_obj.city}, {d.second_obj.nation}")
         template_dict["top_left_5"] = format_datetime_with_timezone(d.second_obj.iso_formatted_local_datetime)
 
         # Bottom left section
@@ -1155,7 +1156,7 @@ class SingleReturnChartRenderer(BaseChartRenderer):
 
         template_dict["top_left_0"] = f"{self._translate('info', 'Info')}:"
         template_dict["top_left_1"] = format_datetime_with_timezone(d.first_obj.iso_formatted_local_datetime)
-        template_dict["top_left_2"] = f"{d.first_obj.city}, {d.first_obj.nation}"
+        template_dict["top_left_2"] = escape_svg_text(f"{d.first_obj.city}, {d.first_obj.nation}")
         template_dict["top_left_3"] = f"{self._translate('latitude', 'Latitude')}: {lat_str}"
         template_dict["top_left_4"] = f"{self._translate('longitude', 'Longitude')}: {lon_str}"
 
@@ -1284,7 +1285,7 @@ class DualReturnChartRenderer(BaseChartRenderer):
 
         template_dict["top_left_1"] = format_datetime_with_timezone(d.second_obj.iso_formatted_local_datetime)
         template_dict["top_left_2"] = f"{return_lat} / {return_lon}"
-        template_dict["top_left_3"] = f"{d.first_obj.name}"
+        template_dict["top_left_3"] = escape_svg_text(d.first_obj.name)
         template_dict["top_left_4"] = format_datetime_with_timezone(d.first_obj.iso_formatted_local_datetime)
         template_dict["top_left_5"] = f"{lat_str} / {lon_str}"
 
@@ -4045,7 +4046,7 @@ class ChartDrawer:  # type: ignore[no-redef]
         template_dict["mutable_string"] = f"{self._translate('mutable', 'Mutable')} {mutable_percentage}%"
 
         # Chart title
-        template_dict["stringTitle"] = self._get_chart_title(custom_title_override=custom_title)
+        template_dict["stringTitle"] = escape_svg_text(self._get_chart_title(custom_title_override=custom_title))
 
         # Set viewbox dynamically for all chart types
         template_dict["viewbox"] = self._dynamic_viewbox()
