@@ -591,9 +591,9 @@ def convert_latitude_coordinate_to_string(coord: Union[int, float], north_label:
     if coord < 0.0:
         sign = south_label
         coord = abs(coord)
-    deg = int(coord)
-    min = int((float(coord) - deg) * 60)
-    sec = int(round(float(((float(coord) - deg) * 60) - min) * 60.0))
+    # Rounded once, in seconds, so they carry: 41.9 reads 41°54'0", never 41°53'60".
+    minutes, sec = divmod(round(coord * 3600), 60)
+    deg, min = divmod(minutes, 60)
     return f"{deg}°{min}'{sec}\" {sign}"
 
 
@@ -613,9 +613,9 @@ def convert_longitude_coordinate_to_string(coord: Union[int, float], east_label:
     if coord < 0.0:
         sign = west_label
         coord = abs(coord)
-    deg = int(coord)
-    min = int((float(coord) - deg) * 60)
-    sec = int(round(float(((float(coord) - deg) * 60) - min) * 60.0))
+    # Rounded once, in seconds, so they carry: 41.9 reads 41°54'0", never 41°53'60".
+    minutes, sec = divmod(round(coord * 3600), 60)
+    deg, min = divmod(minutes, 60)
     return f"{deg}°{min}'{sec}\" {sign}"
 
 

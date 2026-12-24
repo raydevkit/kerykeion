@@ -142,6 +142,16 @@ def test_progressions_return_progressed_positions_aspects_and_a_bi_wheel():
     assert data["aspects_to_natal"]
 
 
+@pytest.mark.parametrize(
+    "path, extra, title",
+    [("return/solar", {"year": 2026}, "Ritorno Solare"), ("progressions", {"target_date": "2026-11-07"}, "Progressioni")],
+)
+def test_forecast_wheels_are_titled_in_the_reader_s_language(path, extra, title):
+    response = client.post(f"/api/v1/{path}", json={"subject": SUBJECT, "config": {"language": "IT"}, **extra}, headers=HEADERS)
+    assert response.status_code == 200
+    assert title.lower() in response.json()["svg"].lower()
+
+
 def test_progressions_refuse_a_target_before_birth():
     response = client.post(
         "/api/v1/progressions", json={"subject": SUBJECT, "target_date": "1980-01-01"}, headers=HEADERS
