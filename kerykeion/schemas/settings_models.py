@@ -3,7 +3,7 @@
 This is part of Kerykeion (C) 2025 Giacomo Battaglia
 """
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 from typing import Optional
 from kerykeion.schemas.kr_models import SubscriptableBaseModel
 
@@ -161,6 +161,9 @@ class KerykeionLanguageModel(SubscriptableBaseModel):
     This model is used to store the language settings for the chart,
     it's used to translate the celestial points and the other labels
     """
+
+    # A key of LANGUAGE_SETTINGS with no field below still reaches the drawer; dropped, the chart prints English.
+    model_config = ConfigDict(extra="allow")
 
     info: str = Field(title="Info", description="The info label in the chart, in the language")
     cusp: str = Field(title="Cusp", description="The cusp label in the chart, in the language")

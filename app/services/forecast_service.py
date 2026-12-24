@@ -13,6 +13,7 @@ from kerykeion.astrological_subject_factory import AstrologicalSubjectFactory
 from kerykeion.chart_data_factory import ChartDataFactory
 from kerykeion.charts.chart_drawer import ChartDrawer
 from kerykeion.planetary_return_factory import PlanetaryReturnFactory
+from kerykeion.settings.translations import get_translations
 
 from app.schemas.requests import ReturnLocation
 from app.services.kerykeion_service import SWE_LOCK, get_synastry_aspects, subject_to_dict
@@ -66,7 +67,11 @@ def solar_return(
         return_model = factory.next_return_from_iso_formatted_time(start.isoformat(), "Solar")
 
     svg = _drawer_svg(
-        ChartDataFactory.create_single_wheel_return_chart_data(return_model), theme, language, style
+        ChartDataFactory.create_single_wheel_return_chart_data(return_model),
+        theme,
+        language,
+        style,
+        title=f"{natal_model.name} - {get_translations('solar_return', 'Solar Return', language=language)} {year}",
     )
     return {
         "svg": svg,
@@ -127,7 +132,7 @@ def secondary_progressions(
         theme,
         language,
         style,
-        title=f"{natal_model.name} - Progressions {target.isoformat()}",
+        title=f"{natal_model.name} - {get_translations('progressions', 'Progressions', language=language)} {target.isoformat()}",
     )
     return {
         "svg": svg,
