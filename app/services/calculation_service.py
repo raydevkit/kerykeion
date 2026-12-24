@@ -90,7 +90,7 @@ def get_current_sky_positions(timezone: str = "UTC", longitude: float = 0.0, lat
                 minute=now.minute,
                 lng=longitude,
                 lat=latitude,
-                tz_str=timezone,
+                tz_str="UTC",  # `now` is the UTC clock; `timezone` is only echoed back
                 city="Sky Position",
                 geonames_username=app_settings.GEONAMES_USERNAME
             )
@@ -205,7 +205,7 @@ def get_detailed_moon_phase(timezone: str = "UTC", longitude: float = 0.0, latit
                 minute=now.minute,
                 lng=longitude,
                 lat=latitude,
-                tz_str=timezone,
+                tz_str="UTC",  # `now` is the UTC clock; `timezone` is only echoed back
                 city="Moon Phase",
                 online=False,
                 suppress_geonames_warning=True,
