@@ -190,8 +190,8 @@ class TestMoonPhaseKnownDates:
     def test_may_18_2026_matches_reference_moon_age_and_phase(self, monkeypatch):
         class FixedDatetime(datetime):
             @classmethod
-            def utcnow(cls):
-                return cls(2026, 5, 18, 9, 29, 0)
+            def now(cls, tz):
+                return cls(2026, 5, 18, 9, 29, 0, tzinfo=tz)
 
         monkeypatch.setattr(calculation_service, "datetime", FixedDatetime)
 
@@ -205,8 +205,8 @@ class TestMoonPhaseKnownDates:
     def test_may_18_2026_upcoming_phase_windows_are_labeled_correctly(self, monkeypatch):
         class FixedDatetime(datetime):
             @classmethod
-            def utcnow(cls):
-                return cls(2026, 5, 18, 9, 29, 0)
+            def now(cls, tz):
+                return cls(2026, 5, 18, 9, 29, 0, tzinfo=tz)
 
         monkeypatch.setattr(calculation_service, "datetime", FixedDatetime)
 
@@ -218,29 +218,19 @@ class TestMoonPhaseKnownDates:
         assert result["next_phase"]["name"] == "First Quarter"
 
 
-if __name__ == "__main__":
-    pytest.main(["-vv", "--log-level=CRITICAL", "--log-cli-level=CRITICAL", __file__])
+def test_phase_windows_bracket_now_and_match_reference_full_moon(monkeypatch):
+    from datetime import UTC
 
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2026, 10, 8, 19, 27, tzinfo=tz)
 
-class TestPhaseWindowPrecision:
-    """Phase windows come from the ephemeris, not the mean synodic month."""
-
-    def test_refines_mean_estimate_to_ephemeris_full_moon(self):
-        from datetime import timezone
-        from app.services.calculation_service import _refine_phase_dt
-
-        # Mean-motion estimate served before the fix; Swiss Ephemeris puts the
-        # October 2026 full moon (elongation 180.00°) at 26 Oct 04:11:47 UTC.
-        estimate = datetime(2026, 10, 25, 10, 20, 39, tzinfo=timezone.utc)
-        exact = datetime(2026, 10, 26, 4, 11, 47, tzinfo=timezone.utc)
-        assert abs((_refine_phase_dt(estimate, 180.0) - exact).total_seconds()) < 60
-
-    def test_windows_bracket_now(self):
-        from datetime import timezone
-        from app.services.calculation_service import _compute_phase_windows_from_elongation
-
-        now = datetime(2026, 10, 8, 19, 27, tzinfo=timezone.utc)
-        windows = _compute_phase_windows_from_elongation(now, 337.39)
-        full = windows["full_moon"]
-        assert full["last"]["timestamp"] < now.timestamp() < full["next"]["timestamp"]
-        assert full["next"]["datestamp"].startswith("Mon, 26 Oct 2026 04:1")
+    monkeypatch.setattr(calculation_service, "datetime", FixedDatetime)
+    windows = _fetch_moon_phase()["upcoming_phases"]
+    now = FixedDatetime.now(UTC).timestamp()
+    for window in windows.values():
+        assert window["last"]["timestamp"] < now < window["next"]["timestamp"]
+    exact = datetime(2026, 10, 26, 4, 11, 47, tzinfo=UTC)
+    assert abs(windows["full_moon"]["next"]["timestamp"] - exact.timestamp()) < 60
+    assert windows["full_moon"]["next"]["datestamp"].startswith("Mon, 26 Oct 2026 04:1")

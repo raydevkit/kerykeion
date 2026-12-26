@@ -1,10 +1,5 @@
-[phases.setup]
-# Install system packages needed for pyswisseph compilation
-nixPkgs = ["gcc", "gnumake"]
-
 [phases.install]
-# Use pip to install dependencies
-cmds = ["pip install -r requirements.txt"]
+cmds = ["pip install --require-hashes -r requirements.lock", "python scripts/install_ephemeris.py"]
 
 [start]
 # Start command

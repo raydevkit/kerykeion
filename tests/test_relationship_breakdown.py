@@ -3,14 +3,21 @@ import logging
 
 logging.basicConfig(level=logging.CRITICAL)
 
-from kerykeion import AstrologicalSubject
+from app.schemas.common import SubjectInput
+from app.services.kerykeion_service import create_astrological_subject
 from app.services.relationship_service import calculate_relationship_score
 
 
 class TestRelationshipBreakdown:
     def setup_class(self):
-        self.john = AstrologicalSubject("John", 1940, 10, 9, 18, 30, lng=-2.98, lat=53.41, tz_str="Europe/London", city="Liverpool")
-        self.yoko = AstrologicalSubject("Yoko", 1933, 2, 18, 20, 30, lng=139.69, lat=35.69, tz_str="Asia/Tokyo", city="Tokyo")
+        self.john = create_astrological_subject(SubjectInput(
+            name="John", year=1940, month=10, day=9, hour=18, minute=30,
+            longitude=-2.98, latitude=53.41, timezone="Europe/London", city="Liverpool",
+        ))
+        self.yoko = create_astrological_subject(SubjectInput(
+            name="Yoko", year=1933, month=2, day=18, hour=20, minute=30,
+            longitude=139.69, latitude=35.69, timezone="Asia/Tokyo", city="Tokyo",
+        ))
 
     def test_breakdown_not_all_100(self):
         result = calculate_relationship_score(self.john, self.yoko)

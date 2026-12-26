@@ -1,318 +1,255 @@
-"""
-Kerykeion Service
+"""Kerykeion factories and the chart API's response fields."""
 
-Wrapper functions for the Kerykeion astrology library.
-Handles creation of AstrologicalSubject instances and data extraction.
-"""
-
-from datetime import datetime
-from typing import Dict, Any, List, Optional, Union
-import warnings
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore", DeprecationWarning)
-    from kerykeion import AstrologicalSubject, SynastryAspects, CompositeSubjectFactory
-from kerykeion.aspects.aspects_factory import AXES_LIST, AspectsFactory
-from kerykeion.astrological_subject_factory import DEFAULT_GEONAMES_CACHE_EXPIRE_AFTER_DAYS, LocationData
-from kerykeion.schemas.kr_models import AstrologicalSubjectModel, CompositeSubjectModel
-from kerykeion.settings.config_constants import DEFAULT_ACTIVE_POINTS
-from app.schemas.common import SubjectInput
-from app.core.config import settings as app_settings
-from app.utils.validators import normalize_house_system, normalize_zodiac_type
-import logging
+from cmath import phase, rect
+from datetime import UTC, datetime, timedelta, timezone
+from math import degrees, radians
+from pathlib import Path
 import threading
+from zoneinfo import ZoneInfo, reset_tzpath
 
-logger = logging.getLogger(__name__)
+import libephemeris
+from kerykeion import AspectsFactory, AstrologicalSubjectFactory, CompositeSubjectFactory
+from kerykeion.aspects.factory import AXES_LIST
+from kerykeion.astrological_subject.factory import DEFAULT_GEONAMES_CACHE_EXPIRE_AFTER_DAYS, LocationData
+from kerykeion.schemas import AstrologicalBaseModel, AstrologicalSubjectModel, CompositeSubjectModel
+from kerykeion.settings import V5_DEFAULT_ACTIVE_POINTS
+from kerykeion.utilities import (
+    HOUSE_FIELD_NAMES,
+    check_and_adjust_polar_latitude,
+    circular_mean,
+    get_kerykeion_point_from_degree,
+    get_planet_house,
+    get_moon_emoji_from_phase_int,
+    get_moon_phase_name_from_phase_int,
+)
 
-# Swiss Ephemeris state (set_topo, set_sid_mode, close) is process-wide unless the build uses thread-local
-# storage, so subject math is serialised per worker while SVG rendering and HTTP stay in the threadpool.
+from app.core.config import settings as app_settings
+from app.schemas.common import SubjectInput
+from app.utils.validators import normalize_house_system, normalize_zodiac_type
+
+# Use the locked tzdata, including its negative DST rules, on every host.
+reset_tzpath(())
+
+# Some operations span multiple backend sessions.
 SWE_LOCK = threading.Lock()
+libephemeris.set_network_policy("sealed")
+libephemeris.set_strict_precision(True)
+libephemeris.set_leb_file(Path(__file__).resolve().parents[2] / ".ephemeris/leb/base_core.leb2")
+
+ASPECT_OPTIONS = {
+    "active_points": V5_DEFAULT_ACTIVE_POINTS,
+    "active_aspects": [
+        {"name": "conjunction", "orb": 10},
+        {"name": "opposition", "orb": 10},
+        {"name": "trine", "orb": 8},
+        {"name": "sextile", "orb": 6},
+        {"name": "square", "orb": 5},
+        {"name": "quintile", "orb": 1},
+    ],
+    "point_orb_adjustments": {},
+}
+PLANETS = ("sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn", "uranus", "neptune", "pluto")
+PLANET_FIELDS = {"name", "sign", "position", "abs_pos", "house", "retrograde", "element", "quality"}
+POINT_FIELDS = PLANET_FIELDS | {"sign_num", "emoji", "point_type", "speed", "declination", "magnitude"}
 
 
-def create_astrological_subject(subject_input: SubjectInput, zodiac_type: str = "Tropic",
-                                house_system: str = "P", sidereal_mode: Optional[str] = None,
-                                hide_axes: bool = False) -> AstrologicalSubject:
-    """
-    Create an AstrologicalSubject instance from SubjectInput.
+def check_ephemeris(subject: AstrologicalBaseModel, points=V5_DEFAULT_ACTIVE_POINTS) -> None:
+    if subject.ephemeris_warnings:
+        raise ValueError("Ephemeris data unavailable for this date")
+    for name in points:
+        point = getattr(subject, name.lower())
+        if point is None or point.precision_class == "approximate":
+            raise ValueError(f"Accurate ephemeris data unavailable for {name}")
 
-    Uses offline mode (lng/lat/tz_str) to avoid GeoNames API dependency.
 
-    Args:
-        subject_input: Pydantic model with birth data
-        zodiac_type: "Tropic" (default) or "Sidereal"
-        house_system: House system identifier (default "P" for Placidus)
-                     P=Placidus, K=Koch, W=Whole Sign, E=Equal, C=Campanus,
-                     R=Regiomontanus, O=Porphyrius, M=Morinus
-        sidereal_mode: Sidereal mode if using Sidereal zodiac
-        hide_axes: Exclude the four axes from the subject's active points
+def _offset_at(utc: datetime, zone: ZoneInfo) -> tuple[int, bool]:
+    # pytz read only the 32-bit transition table and rounded offsets to whole minutes.
+    if utc.timestamp() < -(2**31):
+        utc = datetime(1800, 1, 1, tzinfo=UTC)
+    elif utc.timestamp() >= 2**31:
+        utc = datetime(2038, 1, 19, 3, 14, 7, tzinfo=UTC)
+    instant = utc.astimezone(zone)
+    return int((instant.utcoffset().total_seconds() + 30) // 60) * 60, bool(instant.dst())
 
-    Returns:
-        AstrologicalSubject instance
-    """
-    # Normalize inputs
-    normalized_zodiac = normalize_zodiac_type(zodiac_type)
-    normalized_house_system = normalize_house_system(house_system)
 
+def _birth_offset(local: datetime) -> int:
+    zone = local.tzinfo
+    wall = local.replace(tzinfo=UTC)
+    before, was_dst = _offset_at(wall - timedelta(days=1), zone)
+    after, is_dst = _offset_at(wall + timedelta(days=1), zone)
+    # A skipped hour takes the earlier offset. A repeated hour prefers standard time, then the later instant.
+    if before == after or _offset_at(wall - timedelta(seconds=after), zone)[0] != after:
+        return before
+    if is_dst and not was_dst and _offset_at(wall - timedelta(seconds=before), zone)[0] == before:
+        return before
+    return after
+
+
+def set_forecast_local_time(subject: AstrologicalBaseModel) -> None:
+    utc = datetime.fromisoformat(subject.iso_formatted_utc_datetime)
+    offset, _ = _offset_at(utc, ZoneInfo(subject.tz_str))
+    subject.iso_formatted_local_datetime = utc.astimezone(timezone(timedelta(seconds=offset))).isoformat()
+
+
+def create_astrological_subject(
+    subject_input: SubjectInput,
+    zodiac_type: str = "Tropic",
+    house_system: str = "P",
+    sidereal_mode: str | None = None,
+    hide_axes: bool = False,
+) -> AstrologicalSubjectModel:
     lng, lat, tz_str = subject_input.longitude, subject_input.latitude, subject_input.timezone
-    # Label-only in offline mode (lng/lat/tz provided) — without it the
-    # library defaults to "GB" and charts render e.g. "Rome, GB".
     nation = subject_input.nation or "GB"
     if lng is None or lat is None or not tz_str:
         if not (subject_input.city and subject_input.nation):
             raise ValueError("Must provide either (longitude, latitude, timezone) or (city, nation)")
-        # Resolve outside SWE_LOCK: the GeoNames call has no timeout and must not stall other charts.
         location = LocationData(city=subject_input.city, nation=subject_input.nation)
         location.fetch_from_geonames(app_settings.GEONAMES_USERNAME, DEFAULT_GEONAMES_CACHE_EXPIRE_AFTER_DAYS)
         lng, lat, tz_str, nation = location.lng, location.lat, location.tz_str, location.nation
 
+    try:
+        zone = ZoneInfo(tz_str)
+    except KeyError as exc:
+        raise ValueError(f"Invalid timezone: {tz_str}") from exc
+    local = datetime(
+        subject_input.year,
+        subject_input.month,
+        subject_input.day,
+        subject_input.hour,
+        subject_input.minute,
+        tzinfo=zone,
+    )
+    points = [p for p in V5_DEFAULT_ACTIVE_POINTS if not hide_axes or p not in AXES_LIST]
     with SWE_LOCK:
-        return AstrologicalSubject(
+        subject = AstrologicalSubjectFactory.from_birth_data(
             name=subject_input.name,
-            year=subject_input.year,
-            month=subject_input.month,
-            day=subject_input.day,
-            hour=subject_input.hour,
-            minute=subject_input.minute,
+            year=local.year,
+            month=local.month,
+            day=local.day,
+            hour=local.hour,
+            minute=local.minute,
             lng=lng,
-            lat=lat,
+            lat=check_and_adjust_polar_latitude(lat),
             tz_str=tz_str,
-            # On the two nights a year the clocks change, an hour happens twice or not at all: read it in the
-            # zone's standard time instead of refusing the birth. Every other hour ignores this flag.
-            is_dst=False,
+            # Like from_iso_utc_time, supply the resolved offset to avoid reinterpreting historical LMT.
+            _lmt_offset_seconds=_birth_offset(local),
             city=subject_input.city or "Unknown",
             nation=nation,
-            zodiac_type=normalized_zodiac,
-            houses_system_identifier=normalized_house_system,
+            zodiac_type=normalize_zodiac_type(zodiac_type),
+            houses_system_identifier=normalize_house_system(house_system),
             sidereal_mode=sidereal_mode,
-            active_points=[point for point in DEFAULT_ACTIVE_POINTS if point not in AXES_LIST] if hide_axes else None,
-            geonames_username=app_settings.GEONAMES_USERNAME,
+            active_points=points,
+            online=False,
         )
+    subject.lng = lng
+    check_ephemeris(subject, points)
+    return subject
 
 
-def extract_planet_data(subject: AstrologicalSubject, include_houses: bool = True) -> List[Dict[str, Any]]:
-    """
-    Extract planet data from AstrologicalSubject.
+def set_phase_labels(subject: AstrologicalBaseModel) -> None:
+    phase = subject.lunar_phase
+    if phase:
+        phase.moon_phase_name = get_moon_phase_name_from_phase_int(phase.moon_phase)
+        phase.moon_emoji = get_moon_emoji_from_phase_int(phase.moon_phase)
 
-    Args:
-        subject: AstrologicalSubject instance
 
-    Returns:
-        List of planet dictionaries
-    """
-    planets = []
-
-    # Get all planets
-    planet_names = [
-        'sun', 'moon', 'mercury', 'venus', 'mars',
-        'jupiter', 'saturn', 'uranus', 'neptune', 'pluto',
-        'mean_node', 'true_node', 'chiron'
+def extract_house_data(subject: AstrologicalBaseModel) -> list[dict]:
+    return [
+        {"number": i, **getattr(subject, field).model_dump(include={"name", "sign", "position", "abs_pos"})}
+        for i, field in enumerate(HOUSE_FIELD_NAMES, start=1)
     ]
 
-    for planet_name in planet_names:
-        planet_obj = getattr(subject, planet_name, None)
-        if planet_obj:
-            planets.append({
-                'name': planet_obj.get('name', planet_name.capitalize()),
-                'sign': planet_obj.get('sign', ''),
-                'position': planet_obj.get('position', 0.0),
-                'abs_pos': planet_obj.get('abs_pos', 0.0),
-                'house': planet_obj.get('house', None) if include_houses else None,
-                'retrograde': planet_obj.get('retrograde', False),
-                'element': planet_obj.get('element', ''),
-                'quality': planet_obj.get('quality', ''),
-            })
 
-    return planets
-
-
-def extract_house_data(subject: AstrologicalSubject) -> List[Dict[str, Any]]:
-    """
-    Extract house data from AstrologicalSubject.
-
-    Args:
-        subject: AstrologicalSubject instance
-
-    Returns:
-        List of house dictionaries
-    """
-    houses = []
-
-    # Get all 12 houses
-    house_names = [
-        'first_house', 'second_house', 'third_house', 'fourth_house',
-        'fifth_house', 'sixth_house', 'seventh_house', 'eighth_house',
-        'ninth_house', 'tenth_house', 'eleventh_house', 'twelfth_house'
-    ]
-
-    for i, house_name in enumerate(house_names, start=1):
-        house_obj = getattr(subject, house_name, None)
-        if house_obj:
-            houses.append({
-                'number': i,
-                'name': house_obj.get('name', f'House {i}'),
-                'sign': house_obj.get('sign', ''),
-                'position': house_obj.get('position', 0.0),
-                'abs_pos': house_obj.get('abs_pos', 0.0),
-            })
-
-    return houses
-
-
-def extract_aspect_data(
-    subject: Union[AstrologicalSubject, AstrologicalSubjectModel, CompositeSubjectModel],
-) -> List[Dict[str, Any]]:
-    """
-    Calculate single-chart aspects and preserve the API response keys.
-
-    Args:
-        subject: Legacy AstrologicalSubject or a natal/composite subject model
-
-    Returns:
-        List of aspect dictionaries
-    """
-    model = subject.model() if isinstance(subject, AstrologicalSubject) else subject
-    aspects = AspectsFactory.single_chart_aspects(model).aspects
+def extract_aspect_data(subject: AstrologicalBaseModel) -> list[dict]:
+    aspects = AspectsFactory.single_chart_aspects(subject, **ASPECT_OPTIONS).aspects
     return [
         {
-            'planet1': aspect.p1_name,
-            'planet2': aspect.p2_name,
-            'aspect': aspect.aspect.capitalize(),
-            'angle': aspect.aspect_degrees,
-            'orb': aspect.orbit,
-            # The factory already filters by active aspect types and orb limits.
-            'is_active': True,
+            "planet1": a.p1_name,
+            "planet2": a.p2_name,
+            "aspect": a.aspect.capitalize(),
+            "angle": a.aspect_degrees,
+            "orb": a.orbit,
+            "is_active": True,
         }
-        for aspect in aspects
+        for a in aspects
     ]
 
 
-def get_synastry_aspects(subject_one: AstrologicalSubject, subject_two: AstrologicalSubject) -> List[Dict[str, Any]]:
-    """
-    Calculate synastry aspects between two subjects.
-
-    Args:
-        subject_one: First AstrologicalSubject
-        subject_two: Second AstrologicalSubject
-
-    Returns:
-        List of synastry aspect dictionaries
-    """
-    synastry = SynastryAspects(subject_one, subject_two)
-    aspects_list = synastry.all_aspects  # Use all_aspects property instead of get_relevant_aspects()
-
-    formatted_aspects = []
-    for aspect in aspects_list:
-        # Handle both dict and AspectModel objects
-        if hasattr(aspect, 'model_dump'):
-            aspect_dict = aspect.model_dump()
-        elif hasattr(aspect, 'dict'):
-            aspect_dict = aspect.dict()
-        else:
-            aspect_dict = aspect
-
-        formatted_aspects.append({
-            'planet1': aspect_dict.get('p1_name', ''),
-            'planet1_owner': subject_one.name,
-            'planet2': aspect_dict.get('p2_name', ''),
-            'planet2_owner': subject_two.name,
-            'aspect': aspect_dict.get('aspect', '').capitalize(),
-            'angle': aspect_dict.get('aspect_degrees', 0.0),
-            'orb': aspect_dict.get('orbit', 0.0),
-            'color': aspect_dict.get('color', ''),
-        })
-
-    return formatted_aspects
+def get_synastry_aspects(subject_one: AstrologicalBaseModel, subject_two: AstrologicalBaseModel) -> list[dict]:
+    aspects = AspectsFactory.dual_chart_aspects(subject_one, subject_two, **ASPECT_OPTIONS).aspects
+    return [
+        {
+            "planet1": a.p1_name,
+            "planet1_owner": subject_one.name,
+            "planet2": a.p2_name,
+            "planet2_owner": subject_two.name,
+            "aspect": a.aspect.capitalize(),
+            "angle": a.aspect_degrees,
+            "orb": a.orbit,
+            "color": "",
+        }
+        for a in aspects
+    ]
 
 
-def create_composite_subject(subject_one: AstrologicalSubject, subject_two: AstrologicalSubject) -> CompositeSubjectModel:
-    """
-    Create a composite chart subject from two subjects.
-
-    Args:
-        subject_one: First AstrologicalSubject
-        subject_two: Second AstrologicalSubject
-
-    Returns:
-        CompositeSubjectModel
-    """
-    factory = CompositeSubjectFactory(
-        subject_one.model() if isinstance(subject_one, AstrologicalSubject) else subject_one,
-        subject_two.model() if isinstance(subject_two, AstrologicalSubject) else subject_two,
-    )
+def create_composite_subject(
+    subject_one: AstrologicalSubjectModel, subject_two: AstrologicalSubjectModel
+) -> CompositeSubjectModel:
+    factory = CompositeSubjectFactory(subject_one, subject_two, house_anchor="ascendant")
     composite = factory.get_midpoint_composite_subject_model()
+    # v5 sorted the vector midpoints from cusp one, even for exactly opposed whole-sign cusps.
+    cusps = []
+    for key in HOUSE_FIELD_NAMES:
+        a = rect(1, radians(getattr(subject_one, key).abs_pos))
+        b = rect(1, radians(getattr(subject_two, key).abs_pos))
+        cusps.append(degrees(phase(a + b)) % 360)
+    first = cusps[0]
+    cusps.sort(key=lambda angle: (angle - first) % 360)
+    for key, degree in zip(HOUSE_FIELD_NAMES, cusps):
+        setattr(composite, key, get_kerykeion_point_from_degree(degree, getattr(composite, key).name, "House"))
+
+    # v5 averaged the meridian separately, even on the opposite side of the house ring.
+    for name in ("Medium_Coeli", "Imum_Coeli"):
+        key = name.lower()
+        degree = circular_mean(getattr(subject_one, key).abs_pos, getattr(subject_two, key).abs_pos)
+        setattr(composite, key, get_kerykeion_point_from_degree(degree, name, "AstrologicalPoint"))
+    for name in composite.active_points:
+        point = getattr(composite, name.lower())
+        point.house = get_planet_house(point.abs_pos, cusps)
     return composite
 
 
-def subject_to_dict(subject: AstrologicalSubject, include_houses: bool = True) -> Dict[str, Any]:
-    """
-    Convert AstrologicalSubject to dictionary format.
-    Handles both regular AstrologicalSubject and CompositeSubjectModel.
+def subject_to_dict(subject: AstrologicalBaseModel, include_houses: bool = True, *, natal: bool = True) -> dict:
+    composite = isinstance(subject, CompositeSubjectModel)
+    points = {name: getattr(subject, name) for name in PLANETS}
+    # Only the v5 natal wrapper exposed the legacy node aliases.
+    if natal and not composite:
+        if subject.mean_north_lunar_node:
+            points["mean_node"] = subject.mean_north_lunar_node
+        points["true_node"] = subject.true_north_lunar_node
+    points["chiron"] = subject.chiron
 
-    Args:
-        subject: AstrologicalSubject or CompositeSubjectModel instance
-
-    Returns:
-        Dictionary representation of the subject
-    """
-    # Helper function to convert Pydantic models to dicts
-    def to_dict(obj):
-        if hasattr(obj, 'model_dump'):
-            obj = obj.model_dump()
-        elif hasattr(obj, 'dict'):
-            obj = obj.dict()
-        if not include_houses and isinstance(obj, dict):
-            return {**obj, 'house': None}
-        return obj
-
-    # Check if this is a CompositeSubjectModel (doesn't have year/month/day directly)
-    is_composite = hasattr(subject, 'composite_chart_type')
-
-    result = {
-        'name': subject.name,
-        'sun': to_dict(subject.sun),
-        'moon': to_dict(subject.moon),
-        'mercury': to_dict(subject.mercury),
-        'venus': to_dict(subject.venus),
-        'mars': to_dict(subject.mars),
-        'jupiter': to_dict(subject.jupiter),
-        'saturn': to_dict(subject.saturn),
-        'uranus': to_dict(subject.uranus),
-        'neptune': to_dict(subject.neptune),
-        'pluto': to_dict(subject.pluto),
-        'planets': extract_planet_data(subject, include_houses=include_houses),
-        'houses': extract_house_data(subject) if include_houses else [],
-        'aspects': extract_aspect_data(subject),
-    }
-
-    # Add optional planets if they exist
-    if hasattr(subject, 'mean_node') and subject.mean_node:
-        result['mean_node'] = to_dict(subject.mean_node)
-    if hasattr(subject, 'true_node') and subject.true_node:
-        result['true_node'] = to_dict(subject.true_node)
-    if hasattr(subject, 'chiron') and subject.chiron:
-        result['chiron'] = to_dict(subject.chiron)
-
-    # Add date/location info only for regular subjects (not composite)
-    if not is_composite:
-        # Return and progressed models carry only ISO datetimes, not the year/month/... fields.
-        when = subject if hasattr(subject, 'year') else datetime.fromisoformat(subject.iso_formatted_local_datetime)
-        result['date'] = {
-            'year': when.year,
-            'month': when.month,
-            'day': when.day,
-            'hour': when.hour,
-            'minute': when.minute,
-        }
-        result['location'] = {
-            'city': subject.city,
-            'nation': subject.nation if hasattr(subject, 'nation') else None,
-            'longitude': subject.lng if hasattr(subject, 'lng') else None,
-            'latitude': subject.lat if hasattr(subject, 'lat') else None,
-            'timezone': subject.tz_str if hasattr(subject, 'tz_str') else None,
-        }
+    result = {"name": subject.name, "planets": []}
+    for name, point in points.items():
+        data = point.model_dump(include=POINT_FIELDS)
+        if not include_houses:
+            data["house"] = None
+        result[name] = data
+        result["planets"].append({key: value for key, value in data.items() if key in PLANET_FIELDS})
+    result["houses"] = extract_house_data(subject) if include_houses else []
+    result["aspects"] = extract_aspect_data(subject)
+    if composite:
+        result["composite_chart_type"] = subject.composite_chart_type
+        result["first_subject_name"] = subject.first_subject.name
+        result["second_subject_name"] = subject.second_subject.name
     else:
-        # For composite charts, include info about both subjects
-        result['composite_chart_type'] = subject.composite_chart_type
-        result['first_subject_name'] = subject.first_subject.name if hasattr(subject, 'first_subject') else None
-        result['second_subject_name'] = subject.second_subject.name if hasattr(subject, 'second_subject') else None
-
+        when = datetime.fromisoformat(subject.iso_formatted_local_datetime)
+        result["date"] = {key: getattr(when, key) for key in ("year", "month", "day", "hour", "minute")}
+        result["location"] = {
+            "city": subject.city,
+            "nation": subject.nation,
+            "longitude": subject.lng,
+            "latitude": subject.lat,
+            "timezone": subject.tz_str,
+        }
     return result

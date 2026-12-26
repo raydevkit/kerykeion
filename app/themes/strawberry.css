@@ -1,0 +1,37 @@
+:root {
+    --kerykeion-color-black: #141012;
+    --kerykeion-color-white: #fef5f9;
+    --kerykeion-color-neutral-content: #5c2d41;
+    --kerykeion-color-base-content: #5c2d41;
+    --kerykeion-color-primary: #d91aa6;
+    --kerykeion-color-secondary: #ff1b6b;
+    --kerykeion-color-accent: #ff4dd2;
+    --kerykeion-color-neutral: #3d1f2a;
+    --kerykeion-color-base-100: #fef0f5;
+    --kerykeion-color-info: #e056f2;
+    --kerykeion-color-info-content: #6b2e5d;
+    --kerykeion-color-success: #4fdc9a;
+    --kerykeion-color-warning: #ff8a6c;
+    --kerykeion-color-error: #ff4f9a;
+    --kerykeion-color-base-200: #fce8f1;
+    --kerykeion-color-base-300: #f5d1e3;
+    --kerykeion-modern-planet-ring: #f8dce8;
+    --kerykeion-modern-planet-ring-outer: #f0c8d8;
+    --kerykeion-modern-house-ring: #eec5d6;
+    --kerykeion-modern-stroke: #c8a0b3;
+    --kerykeion-modern-retrograde: #ff4f9a;
+    --kerykeion-modern-indicator: #a0788e;
+    --kerykeion-modern-zodiac-bg-0: #fce8f1;
+    --kerykeion-modern-zodiac-bg-1: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-2: #fce8f1;
+    --kerykeion-modern-zodiac-bg-3: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-4: #fce8f1;
+    --kerykeion-modern-zodiac-bg-5: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-6: #fce8f1;
+    --kerykeion-modern-zodiac-bg-7: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-8: #fce8f1;
+    --kerykeion-modern-zodiac-bg-9: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-10: #fce8f1;
+    --kerykeion-modern-zodiac-bg-11: #f5d1e3;
+    --kerykeion-modern-zodiac-bg-opacity: 0.5;
+}

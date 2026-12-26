@@ -173,7 +173,7 @@ class UpcomingPhaseWindow(BaseModel):
 
 
 class UpcomingPhasesInfo(BaseModel):
-    """Surrounding major lunar phases computed via Swiss Ephemeris"""
+    """Surrounding major lunar phases computed via LibEphemeris"""
 
     new_moon: Optional[UpcomingPhaseWindow] = Field(None, description="New Moon window")
     first_quarter: Optional[UpcomingPhaseWindow] = Field(None, description="First Quarter window")
@@ -222,7 +222,7 @@ class MoonPhaseResponse(BaseModel):
     geometry: GeometryInfo = Field(..., description="Sun-Moon geometry")
 
     upcoming_phases: Optional[UpcomingPhasesInfo] = Field(
-        None, description="Precise last/next occurrences of major phases (Swiss Ephemeris)"
+        None, description="Precise last/next occurrences of major phases (LibEphemeris)"
     )
     sun_info: Optional[SunInfoDetails] = Field(
         None, description="Sunrise, sunset, solar noon, day length, and sky position"

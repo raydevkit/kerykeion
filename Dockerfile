@@ -1,11 +1,13 @@
-FROM python:3.11.15-slim-bookworm@sha256:77923445c077d8eb971b14b2b114a1d9cd4a87edb4c75654820ca4832ee8cb15 AS builder
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS builder
 
 WORKDIR /build
 COPY requirements.lock ./
-RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.lock
+RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.lock
+COPY scripts/install_ephemeris.py scripts/
+RUN --mount=type=secret,id=ca,target=/etc/ssl/certs/ca-certificates.crt PYTHONPATH=/install/lib/python3.12/site-packages python scripts/install_ephemeris.py
 
 
-FROM python:3.11.15-slim-bookworm@sha256:77923445c077d8eb971b14b2b114a1d9cd4a87edb4c75654820ca4832ee8cb15 AS production
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS production
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -20,7 +22,7 @@ RUN useradd --system --uid 10001 --no-create-home --home-dir /nonexistent appuse
 WORKDIR /app
 COPY --from=builder /install /usr/local
 COPY app ./app
-COPY kerykeion ./kerykeion
+COPY --from=builder /build/.ephemeris ./.ephemeris
 COPY LICENSE ./LICENSE
 
 ENV PYTHONUNBUFFERED=1 \

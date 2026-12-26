@@ -2,6 +2,7 @@
 
 from xml.etree import ElementTree as ET
 
+import libephemeris
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,7 +41,7 @@ def forbid_network(monkeypatch):
     def fail(*args, **kwargs):
         pytest.fail("Aspect contract tests must not make external requests")
 
-    monkeypatch.setattr("kerykeion.fetch_geonames.FetchGeonames.__init__", fail)
+    monkeypatch.setattr("kerykeion.geonames.FetchGeonames.__init__", fail)
     monkeypatch.setattr("requests.sessions.Session.request", fail)
     monkeypatch.setattr("httpx.HTTPTransport.handle_request", fail)
 
@@ -75,6 +76,65 @@ def test_birth_aspects(client, mode):
         assert "<svg" in data["svg"]
         data = data["data"]
     assert_aspects(data["aspects"], NATAL_KEYS)
+
+
+def test_v5_points_and_orbs_in_data_and_drawing(client):
+    chart = client.post("/api/v1/birth/chart", json={"subject": LISBON}).json()
+    data = chart["data"]
+    assert data["true_node"]["name"] == "True_North_Lunar_Node"
+    assert "mean_node" not in data
+    aspects = data["aspects"]
+    assert len(aspects) == 42
+    assert {a[key] for a in aspects for key in ("planet1", "planet2")} == AXES | {
+        "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto",
+        "True_North_Lunar_Node", "True_South_Lunar_Node", "Chiron", "Mean_Lilith",
+    }
+    orbs = {"Conjunction": 10, "Opposition": 10, "Trine": 8, "Sextile": 6, "Square": 5, "Quintile": 1}
+    assert {a["aspect"] for a in aspects} == orbs.keys()
+    assert all(a["orb"] <= orbs[a["aspect"]] for a in aspects)
+    first = aspects[0]
+    assert (first["planet1"], first["planet2"], first["aspect"]) == ("Sun", "Venus", "Conjunction")
+    assert 6 < first["orb"] < 10
+    kr = "{https://www.kerykeion.net/}"
+    drawn = ET.fromstring(chart["svg"]).findall(f".//*[@{kr}node='Aspect']")
+    assert [(a.get(kr + "to"), a.get(kr + "from"), a.get(kr + "aspectname")) for a in drawn] == [
+        (a["planet1"], a["planet2"], a["aspect"].lower()) for a in aspects
+    ]
+
+
+@pytest.mark.parametrize("year,month,day,hour,minute", [(1850, 1, 1, 0, 0), (2149, 12, 31, 23, 59)])
+def test_offline_ephemeris_at_date_limits(client, year, month, day, hour, minute):
+    birth = dict(LISBON, timezone="UTC", year=year, month=month, day=day, hour=hour, minute=minute)
+    response = client.post("/api/v1/birth/chart", json={"subject": birth})
+    assert response.status_code == 200, response.text
+    subject = create_astrological_subject(SubjectInput(**birth))
+    assert libephemeris.get_network_policy() == "sealed"
+    assert not subject.ephemeris_warnings
+    assert len(subject.active_points) == 18
+    assert all(getattr(subject, key.lower()).precision_class != "approximate" for key in subject.active_points)
+    assert (subject.chiron.source, subject.chiron.precision_class) == ("LEB", "ephemeris")
+
+
+def test_approximate_chiron_cannot_reach_a_response(client, monkeypatch):
+    subject = create_astrological_subject(SubjectInput(**LISBON))
+    subject.chiron.precision_class = "approximate"
+    monkeypatch.setattr("app.services.kerykeion_service.AstrologicalSubjectFactory.from_birth_data", lambda **kw: subject)
+    response = client.post("/api/v1/birth/data", json={"subject": LISBON})
+    assert response.status_code == 400
+    assert "Chiron" in response.json()["detail"]["message"]
+
+
+@pytest.mark.parametrize("endpoint, payload", [
+    ("birth/chart", {"subject": dict(LISBON, year=1849)}),
+    ("birth/data", {"subject": dict(LISBON, year=2150)}),
+    ("transit/chart", {"transit_date": dict(TRANSIT, year=2150)}),
+    ("transit/range", {"start": "2149-12-31", "days": 2}),
+    ("return/solar", {"year": 2150}),
+    ("progressions", {"target_date": "2150-01-01"}),
+])
+def test_dates_outside_ephemeris_are_invalid(client, endpoint, payload):
+    response = client.post(f"/api/v1/{endpoint}", json={"subject": LISBON, **payload})
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize("mode", ["chart", "data"])
@@ -121,22 +181,29 @@ def test_synastry_hide_axes(client, mode, style):
         root = ET.fromstring(hidden["svg"])
         ns = {"svg": "http://www.w3.org/2000/svg", "kr": "https://www.kerykeion.net/"}
         assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        assert root.get("viewBox") == "0 -15 1560 580"
+        assert ET.fromstring(default["svg"]).get("viewBox") == "0 -15 1560 656"
         assert root.find(".//svg:style", ns) is not None
         assert root.find(".//svg:defs", ns) is not None
         assert root.findtext(".//*[@kr:node='Top_Left_Text_4']", namespaces=ns) == "A & B, PT"
         house_nodes = {
             "Cusp", "CuspRing", "HouseRing", "HouseNumber", "Houses_Wheel", "House_Comparison_Table",
             "Main_Houses_Grid", "Secondary_Houses_Grid", "Bottom_Left_Text_3",
+            "House_Sectors", "HouseSector",
         }
         assert house_nodes.isdisjoint(element.get("{https://www.kerykeion.net/}node") for element in root.iter())
         assert not root.findall(".//*[@kr:node='PlanetRing']/svg:line", ns)
-        assert not root.findall(".//*[@kr:house]", ns)
+        for key in ("house", "projectedhouse", "projectedhoroscope", "angularity"):
+            assert not root.findall(f".//*[@kr:{key}]", ns)
+        assert "Placidus" not in hidden["svg"]
+        assert "08:30" not in hidden["svg"]
         assert root.findtext(".//*[@kr:node='Top_Left_Text_2']", namespaces=ns) == "1992-05-14"
         assert root.findtext(".//*[@kr:node='Top_Left_Text_5']", namespaces=ns) == "1990-01-01"
         default, hidden = default["data"], hidden["data"]
         for name in ("subject_one_chart", "subject_two_chart"):
             assert len(default[name]["houses"]) == 12
             assert hidden[name]["houses"] == []
+            assert hidden[name]["date"] == default[name]["date"]
             assert all(p["house"] is None for p in hidden[name]["planets"])
             assert hidden[name]["sun"]["house"] is None
             assert AXES.isdisjoint(p["name"] for p in hidden[name]["planets"])
@@ -195,6 +262,19 @@ def test_composite_aspects(client, mode):
     if mode == "chart":
         assert "<svg" in data["svg"]
     assert_aspects(data["composite_data"]["aspects"], NATAL_KEYS)
+
+
+def test_composite_meridian_can_be_opposite_the_tenth_cusp(client):
+    first = dict(name="Tromso", year=1951, month=9, day=12, hour=19, minute=48,
+                 latitude=69.65, longitude=18.96, timezone="Europe/Oslo")
+    second = dict(name="Sao Paulo", year=1992, month=2, day=21, hour=0, minute=0,
+                  latitude=-23.55, longitude=-46.63, timezone="America/Sao_Paulo")
+    response = client.post("/api/v1/composite/data", json={"subject_one": first, "subject_two": second})
+    data = response.json()["composite_data"]
+    assert data["houses"][9]["abs_pos"] == pytest.approx(38.3531, abs=0.001)
+    assert ("Mars", "Medium_Coeli", "Conjunction") in [
+        (a["planet1"], a["planet2"], a["aspect"]) for a in data["aspects"]
+    ]
 
 
 def test_natal_aspect_values_and_statistics():

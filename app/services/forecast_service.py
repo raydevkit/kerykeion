@@ -8,33 +8,39 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
 
-from kerykeion import AstrologicalSubject
-from kerykeion.astrological_subject_factory import AstrologicalSubjectFactory
-from kerykeion.chart_data_factory import ChartDataFactory
-from kerykeion.charts.chart_drawer import ChartDrawer
-from kerykeion.planetary_return_factory import PlanetaryReturnFactory
+from kerykeion import AstrologicalSubjectFactory, PlanetaryReturnFactory
+from kerykeion.schemas import AstrologicalSubjectModel
 from kerykeion.settings.translations import get_translations
+from kerykeion.utilities import check_and_adjust_polar_latitude
 
+from app.schemas.common import MIN_YEAR
 from app.schemas.requests import ReturnLocation
-from app.services.kerykeion_service import SWE_LOCK, get_synastry_aspects, subject_to_dict
+from app.services.chart_service import _drawer_svg
+from app.services.kerykeion_service import (
+    SWE_LOCK,
+    check_ephemeris,
+    get_synastry_aspects,
+    set_forecast_local_time,
+    subject_to_dict,
+)
 
-# Mean tropical year in days: secondary progressions advance the chart one ephemeris day per year of life.
+PROGRESSIONS = {
+    "ES": "Progresiones",
+    "FR": "Progressions",
+    "PT": "Progressões",
+    "IT": "Progressioni",
+    "DE": "Progressionen",
+}
 TROPICAL_YEAR_DAYS = 365.242189
 
 
-def _drawer_svg(chart_data, theme: str, language: str, style: str, title: Optional[str] = None) -> str:
-    drawer = ChartDrawer(chart_data, theme=theme, chart_language=language, style=style, custom_title=title)
-    return drawer.generate_svg_string()
-
-
-def _require_tropical(natal_model) -> None:
-    # PlanetaryReturnFactory searches with swe.solcross_ut, which is tropical only; progressions follow for consistency.
-    if natal_model.zodiac_type != "Tropical":
+def _require_tropical(natal) -> None:
+    if natal.zodiac_type != "Tropical":
         raise ValueError("forecast charts support the Tropical zodiac only")
 
 
 def solar_return(
-    natal: AstrologicalSubject,
+    natal: AstrologicalSubjectModel,
     year: int,
     location: Optional[ReturnLocation],
     theme: str = "light",
@@ -42,36 +48,40 @@ def solar_return(
     style: str = "modern",
 ) -> Dict[str, Any]:
     """The Sun's return to its natal longitude around the birthday in `year`, cast for `location` (default: birth place)."""
-    natal_model = natal.model()
-    _require_tropical(natal_model)
+    _require_tropical(natal)
     loc = location or ReturnLocation(
-        longitude=natal_model.lng,
-        latitude=natal_model.lat,
-        timezone=natal_model.tz_str,
-        city=natal_model.city,
-        nation=natal_model.nation,
+        longitude=natal.lng,
+        latitude=natal.lat,
+        timezone=natal.tz_str,
+        city=natal.city,
+        nation=natal.nation,
     )
-    # Search from three days before the birthday: the return falls within a day of it, and a Jan 1 start would
-    # find the previous birthday's return for someone born on the first days of January in an eastern timezone.
-    start = datetime(year, natal_model.month, 1, tzinfo=timezone.utc) + timedelta(days=natal_model.day - 4)
+    # A January 1 birthday can have its return in December UTC.
+    start = datetime(year, natal.month, 1, tzinfo=timezone.utc) + timedelta(days=natal.day - 4)
+    start = max(start, datetime(MIN_YEAR, 1, 1, tzinfo=timezone.utc))
     with SWE_LOCK:
         factory = PlanetaryReturnFactory(
-            natal_model,
+            natal,
             city=loc.city or "Unknown",
             nation=loc.nation or "GB",
             lng=loc.longitude,
-            lat=loc.latitude,
+            lat=check_and_adjust_polar_latitude(loc.latitude),
             tz_str=loc.timezone,
             online=False,
         )
         return_model = factory.next_return_from_iso_formatted_time(start.isoformat(), "Solar")
 
+    check_ephemeris(return_model)
+    set_forecast_local_time(return_model)
+    if datetime.fromisoformat(return_model.iso_formatted_utc_datetime) - start > timedelta(days=6):
+        raise ValueError("Solar return is outside the supported dates")
     svg = _drawer_svg(
-        ChartDataFactory.create_single_wheel_return_chart_data(return_model),
-        theme,
-        language,
-        style,
-        title=f"{natal_model.name} - {get_translations('solar_return', 'Solar Return', language=language)} {year}",
+        "SingleReturnChart",
+        return_model,
+        theme=theme,
+        language=language,
+        style=style,
+        title=f"{natal.name} - {get_translations('solar_return', 'Solar Return', language=language)} {year}",
     )
     return {
         "svg": svg,
@@ -79,8 +89,8 @@ def solar_return(
             "return_moment_utc": return_model.iso_formatted_utc_datetime,
             "return_moment_local": return_model.iso_formatted_local_datetime,
             "natal_chart": subject_to_dict(natal),
-            "return_chart": subject_to_dict(return_model),
-            "aspects_to_natal": get_synastry_aspects(natal_model, return_model),
+            "return_chart": subject_to_dict(return_model, natal=False),
+            "aspects_to_natal": get_synastry_aspects(natal, return_model),
         },
     }
 
@@ -98,41 +108,44 @@ def progressed_moment(natal_local: datetime, target: date) -> datetime:
 
 
 def secondary_progressions(
-    natal: AstrologicalSubject,
+    natal: AstrologicalSubjectModel,
     target: date,
     theme: str = "light",
     language: str = "EN",
     style: str = "modern",
 ) -> Dict[str, Any]:
     """Secondary progressions for `target`; the progressed chart is cast at the birth place (angles by real time)."""
-    natal_model = natal.model()
-    _require_tropical(natal_model)
-    natal_local = datetime.fromisoformat(natal_model.iso_formatted_utc_datetime).astimezone(ZoneInfo(natal_model.tz_str))
+    _require_tropical(natal)
+    natal_local = datetime.fromisoformat(natal.iso_formatted_utc_datetime).astimezone(ZoneInfo(natal.tz_str))
     moment = progressed_moment(natal_local, target)
     with SWE_LOCK:
         progressed = AstrologicalSubjectFactory.from_iso_utc_time(
-            name=f"{natal_model.name} Progressed",
+            name=f"{natal.name} Progressed",
             iso_utc_time=moment.isoformat(),
-            city=natal_model.city,
-            nation=natal_model.nation,
-            tz_str=natal_model.tz_str,
-            lng=natal_model.lng,
-            lat=natal_model.lat,
+            city=natal.city,
+            nation=natal.nation,
+            tz_str=natal.tz_str,
+            lng=natal.lng,
+            lat=natal.lat,
             online=False,
-            zodiac_type=natal_model.zodiac_type,
-            sidereal_mode=natal_model.sidereal_mode,
-            houses_system_identifier=natal_model.houses_system_identifier,
-            perspective_type=natal_model.perspective_type,
-            active_points=natal_model.active_points,
+            zodiac_type=natal.zodiac_type,
+            sidereal_mode=natal.sidereal_mode,
+            houses_system_identifier=natal.houses_system_identifier,
+            perspective_type=natal.perspective_type,
+            active_points=natal.active_points,
             suppress_geonames_warning=True,
         )
 
+    check_ephemeris(progressed)
+    set_forecast_local_time(progressed)
     svg = _drawer_svg(
-        ChartDataFactory.create_transit_chart_data(natal_model, progressed),
-        theme,
-        language,
-        style,
-        title=f"{natal_model.name} - {get_translations('progressions', 'Progressions', language=language)} {target.isoformat()}",
+        "Progression",
+        natal,
+        progressed,
+        theme=theme,
+        language=language,
+        style=style,
+        title=f"{natal.name} - {PROGRESSIONS.get(language, 'Progressions')} {target.isoformat()}",
     )
     return {
         "svg": svg,
@@ -140,7 +153,7 @@ def secondary_progressions(
             "target_date": target.isoformat(),
             "progressed_moment_utc": moment.isoformat(),
             "natal_chart": subject_to_dict(natal),
-            "progressed_chart": subject_to_dict(progressed),
-            "aspects_to_natal": get_synastry_aspects(natal_model, progressed),
+            "progressed_chart": subject_to_dict(progressed, natal=False),
+            "aspects_to_natal": get_synastry_aspects(natal, progressed),
         },
     }

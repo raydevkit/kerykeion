@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 import pytest
-import swisseph as swe
+import libephemeris as ephe
 
 from app.core.config import settings
 from app.main import app
@@ -44,28 +44,28 @@ ASPECT_DEGREES = {
     "trine": 120,
     "opposition": 180,
 }
-SWE_BODIES = {
-    "Sun": swe.SUN,
-    "Moon": swe.MOON,
-    "Mercury": swe.MERCURY,
-    "Venus": swe.VENUS,
-    "Mars": swe.MARS,
-    "Jupiter": swe.JUPITER,
-    "Saturn": swe.SATURN,
-    "Uranus": swe.URANUS,
-    "Neptune": swe.NEPTUNE,
-    "Pluto": swe.PLUTO,
+BODIES = {
+    "Sun": ephe.SUN,
+    "Moon": ephe.MOON,
+    "Mercury": ephe.MERCURY,
+    "Venus": ephe.VENUS,
+    "Mars": ephe.MARS,
+    "Jupiter": ephe.JUPITER,
+    "Saturn": ephe.SATURN,
+    "Uranus": ephe.URANUS,
+    "Neptune": ephe.NEPTUNE,
+    "Pluto": ephe.PLUTO,
 }
 
 
 def _julian(dt: datetime) -> float:
     utc = dt.astimezone(timezone.utc)
     hours = utc.hour + utc.minute / 60 + (utc.second + utc.microsecond / 1e6) / 3600
-    return swe.julday(utc.year, utc.month, utc.day, hours)
+    return ephe.julday(utc.year, utc.month, utc.day, hours)
 
 
 def _longitude(dt: datetime, planet: str) -> float:
-    return swe.calc_ut(_julian(dt), SWE_BODIES[planet])[0][0]
+    return ephe.calc_ut(_julian(dt), BODIES[planet])[0][0]
 
 
 def _orb_for_aspect(lon_a: float, lon_b: float, aspect: str) -> float:
@@ -111,7 +111,7 @@ def test_transit_range_shape_sorting_and_ephemeris_accuracy():
 
     assert parsed_times == sorted(parsed_times)
 
-    # Independent check against raw Swiss Ephemeris for a sample of returned events.
+    # Independent check against raw LibEphemeris for a sample of returned events.
     for event in events[:10]:
         exact_dt = datetime.fromisoformat(event["exact_at"])
         expected_orb = _orb_for_aspect(
@@ -425,19 +425,18 @@ def test_calculate_transit_range_keeps_exact_aspect_in_first_hour(monkeypatch):
                 moments.append(SimpleNamespace(date=dt.isoformat(), aspects=aspects))
             return SimpleNamespace(transits=moments)
 
+    monkeypatch.setattr(transit_service, "check_ephemeris", lambda *_: None)
     monkeypatch.setattr(transit_service, "EphemerisDataFactory", FakeEphemerisDataFactory)
     monkeypatch.setattr(transit_service, "TransitsTimeRangeFactory", FakeTransitsTimeRangeFactory)
 
     fake_natal = SimpleNamespace(
-        model=lambda: SimpleNamespace(
-            tz_str="UTC",
-            lat=0.0,
-            lng=0.0,
-            zodiac_type="Tropic",
-            sidereal_mode=None,
-            houses_system_identifier="P",
-            perspective_type="Apparent Geocentric",
-        )
+        tz_str="UTC",
+        lat=0.0,
+        lng=0.0,
+        zodiac_type="Tropic",
+        sidereal_mode=None,
+        houses_system_identifier="P",
+        perspective_type="Apparent Geocentric",
     )
 
     result = calculate_transit_range(fake_natal, start=date(2026, 6, 1), days=1, tz_name="UTC")
@@ -447,7 +446,7 @@ def test_calculate_transit_range_keeps_exact_aspect_in_first_hour(monkeypatch):
     ]
 
 
-@pytest.mark.parametrize("start", ["0001-01-01", "1799-12-31", "2399-12-02", "9999-12-20"])
+@pytest.mark.parametrize("start", ["0001-01-01", "1849-12-31", "2150-01-01", "9999-12-20"])
 def test_transit_range_rejects_extreme_start_dates(start):
     response = client.post(
         "/api/v1/transit/range",
@@ -457,7 +456,7 @@ def test_transit_range_rejects_extreme_start_dates(start):
     assert response.status_code == 422
 
 
-@pytest.mark.parametrize("start", ["1800-01-01", "2399-12-01"])
+@pytest.mark.parametrize("start", ["1850-01-01", "2149-12-31"])
 def test_transit_range_accepts_boundary_start_dates(start):
     response = client.post(
         "/api/v1/transit/range",

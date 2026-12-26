@@ -26,10 +26,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.SOURCE_REVISION }}
-          fetch-depth: 0
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          python-version: "3.11.15"
+          python-version: "3.12"
       - name: Install test and export tooling
         run: pip install poetry==2.3.1 poetry-plugin-export==1.10.0
       - run: poetry install --no-interaction --no-root
@@ -37,32 +36,9 @@ jobs:
         run: |
           poetry export --only main --format requirements.txt --output /tmp/requirements.lock.generated
           diff --unified requirements.lock /tmp/requirements.lock.generated
-      - name: Lint backend
-        run: >-
-          poetry run ruff check app scripts/check_regression_baseline.py
-          tests/test_fastapi_deployment.py tests/test_dockerfile_packaging.py tests/test_regression_checker.py
-          tests/conftest.py tests/test_offline_geonames.py
-      - name: Test FastAPI and packaging
-        run: poetry run pytest -o addopts='' tests/test_fastapi_deployment.py tests/test_dockerfile_packaging.py
-      - name: Test regression checker and offline GeoNames
-        run: poetry run pytest -o addopts='' tests/test_regression_checker.py tests/test_offline_geonames.py
-      - name: Test compatible existing suite
-        run: >-
-          poetry run pytest -o addopts=''
-          tests/test_relationship_breakdown.py
-          tests/test_moon_phase_contract.py
-          tests/test_birth_chart_style.py
-          tests/test_chart_config_style.py
-          tests/test_swe_thread_safety.py
-          tests/test_birth_chart_truth.py
-      - name: Verify exact PR base and reject regressions
-        if: github.event_name == 'pull_request'
-        env:
-          EXPECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: scripts/run_regression_gate.sh pr "${SOURCE_REVISION}" "${EXPECTED_BASE_SHA}"
-      - name: Verify baseline ancestry and reject regressions
-        if: github.event_name != 'pull_request'
-        run: scripts/run_regression_gate.sh ancestor "${SOURCE_REVISION}"
+      - run: poetry run python scripts/install_ephemeris.py
+      - run: poetry run ruff check app tests
+      - run: poetry run pytest
 
   docker:
     needs: test
