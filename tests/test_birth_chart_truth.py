@@ -10,12 +10,12 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
-import pytz
+from zoneinfo import ZoneInfo
 
 from app.core.config import settings
 from app.main import app
 from app.services import calculation_service
-from kerykeion.astrological_subject_factory import AstrologicalSubjectFactory
+from kerykeion import AstrologicalSubjectFactory
 
 client = TestClient(app)
 HEADERS = {"X-API-Key": settings.API_KEY}
@@ -73,8 +73,8 @@ def test_sky_now_is_the_same_moment_in_every_zone(zone):
 def test_sky_answers_on_the_nights_the_clocks_change(monkeypatch, utc):
     class Frozen(datetime):
         @classmethod
-        def utcnow(cls):
-            return cls.fromisoformat(utc)
+        def now(cls, tz):
+            return cls.fromisoformat(utc).replace(tzinfo=tz)
 
     monkeypatch.setattr(calculation_service, "datetime", Frozen)
     params = {"longitude": 12.5, "latitude": 41.9}
@@ -108,4 +108,31 @@ def test_utc_moment_keeps_its_hour_when_the_local_clock_repeats_it(zone, first):
 
 def test_time_zone_data_is_recent_enough():
     # GeoNames already answers with this zone (2025b) for towns in the south of Chile.
-    assert "America/Coyhaique" in pytz.all_timezones_set
+    assert ZoneInfo("America/Coyhaique").key == "America/Coyhaique"
+
+
+@pytest.mark.parametrize("zone, local, utc", [
+    ("Europe/Madrid", "1900-03-21T00:00", "1900-03-21T00:15"),
+    ("Africa/Monrovia", "1919-02-28T23:59", "1919-03-01T00:42"),
+    ("Europe/London", "1943-06-21T15:15", "1943-06-21T13:15"),
+    ("Europe/Dublin", "2026-10-25T01:30", "2026-10-25T00:30"),
+    ("Europe/Dublin", "2026-03-29T01:30", "2026-03-29T01:30"),
+    ("America/New_York", "2026-11-01T01:30", "2026-11-01T06:30"),
+    ("America/New_York", "2026-03-08T02:30", "2026-03-08T07:30"),
+])
+def test_birth_uses_v5_local_time_rules(zone, local, utc):
+    assert _birth(local, zone, 40, -4) == _birth(utc, "UTC", 40, -4)
+
+
+def test_sky_keeps_the_28_equal_phase_bins(monkeypatch):
+    class Frozen(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2026, 5, 1, tzinfo=tz)
+
+    monkeypatch.setattr(calculation_service, "datetime", Frozen)
+    for endpoint, field in (("now", "lunar_phase"), ("moon-phase", "phase")):
+        response = client.get(f"/api/v1/sky/{endpoint}", headers=HEADERS, params={"timezone": "Asia/Tokyo"})
+        sky = response.json()
+        assert sky["location"]["timezone"] == "Asia/Tokyo"
+        assert (sky[field]["name"], sky[field]["emoji"]) == ("Full Moon", "🌕")

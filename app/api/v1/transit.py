@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 import logging
 
-from kerykeion.schemas.kerykeion_exception import KerykeionException
+from kerykeion.schemas import KerykeionException
 
 from app.core.security import verify_api_key
 from app.schemas.requests import TransitRangeRequest, TransitRequest

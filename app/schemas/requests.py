@@ -4,11 +4,11 @@ Request Schemas
 Pydantic models for API request payloads.
 """
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
-from app.schemas.common import CleanText, SubjectInput, ChartConfig
+from pydantic import BaseModel, Field, model_validator
+from app.schemas.common import MAX_YEAR, MIN_YEAR, CleanText, SubjectInput, ChartConfig
 
 
 class BirthChartRequest(BaseModel):
@@ -120,7 +120,7 @@ class SolarReturnRequest(BaseModel):
     """Request schema for a solar return chart"""
 
     subject: SubjectInput = Field(..., description="Natal chart subject")
-    year: int = Field(..., ge=1800, le=2100, description="Calendar year of the birthday to cast")
+    year: int = Field(..., ge=MIN_YEAR, le=MAX_YEAR, description="Calendar year of the birthday to cast")
     location: Optional[ReturnLocation] = Field(None, description="Return location; the birth place when omitted")
     config: ChartConfig = Field(default_factory=ChartConfig)
 
@@ -129,7 +129,7 @@ class ProgressionsRequest(BaseModel):
     """Request schema for secondary progressions (a day for a year)"""
 
     subject: SubjectInput = Field(..., description="Natal chart subject")
-    target_date: date = Field(..., description="The date to progress to (YYYY-MM-DD)")
+    target_date: date = Field(..., ge=date(MIN_YEAR, 1, 1), le=date(MAX_YEAR, 12, 31), description="The date to progress to (YYYY-MM-DD)")
     config: ChartConfig = Field(default_factory=ChartConfig)
 
 
@@ -153,9 +153,9 @@ class TransitRangeRequest(BaseModel):
     )
     config: ChartConfig = Field(default_factory=ChartConfig)
 
-    @field_validator("start")
-    @classmethod
-    def validate_start_range(cls, v: Optional[date]) -> Optional[date]:
-        if v is not None and not (date(1800, 1, 1) <= v <= date(2399, 12, 1)):
-            raise ValueError("start must be between 1800-01-01 and 2399-12-01")
-        return v
+    @model_validator(mode="after")
+    def validate_start_range(self):
+        last_start = date(MAX_YEAR, 12, 31) - timedelta(days=self.days - 1)
+        if self.start is not None and not date(MIN_YEAR, 1, 1) <= self.start <= last_start:
+            raise ValueError(f"Transit range must be within {MIN_YEAR}–{MAX_YEAR}")
+        return self

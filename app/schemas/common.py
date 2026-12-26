@@ -4,20 +4,22 @@ Common Pydantic Schemas
 Shared schemas used across multiple endpoints.
 """
 
-from pydantic import AfterValidator, BaseModel, Field
+import re
 from typing import Annotated, Optional
 
-from kerykeion.charts.charts_utils import drop_xml_forbidden
+from pydantic import AfterValidator, BaseModel, Field
 
 # Responses echo this text, and a lone surrogate cannot be encoded as UTF-8.
-CleanText = Annotated[str, AfterValidator(drop_xml_forbidden)]
+_XML_FORBIDDEN = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+CleanText = Annotated[str, AfterValidator(lambda text: _XML_FORBIDDEN.sub("", text))]
+MIN_YEAR, MAX_YEAR = 1850, 2149
 
 
 class SubjectInput(BaseModel):
     """Input schema for astrological subject (birth data)"""
 
     name: CleanText = Field(..., description="Subject's name")
-    year: int = Field(..., ge=1800, le=2100, description="Birth year")
+    year: int = Field(..., ge=MIN_YEAR, le=MAX_YEAR, description="Birth year")
     month: int = Field(..., ge=1, le=12, description="Birth month (1-12)")
     day: int = Field(..., ge=1, le=31, description="Birth day (1-31)")
     hour: int = Field(..., ge=0, le=23, description="Birth hour (0-23)")

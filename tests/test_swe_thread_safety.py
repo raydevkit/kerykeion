@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 
 from app.schemas.common import SubjectInput
-from kerykeion.fetch_geonames import FetchGeonames
+from kerykeion.geonames import FetchGeonames
 
 from app.services.kerykeion_service import SWE_LOCK, create_astrological_subject
 
@@ -28,7 +28,8 @@ def test_concurrent_sidereal_subjects_match_sequential():
         assert result == expected[i % 2]
 
 
-def test_city_lookup_runs_outside_the_ephemeris_lock(monkeypatch):
+def test_city_lookup_runs_outside_the_ephemeris_lock(monkeypatch, tmp_path):
+    monkeypatch.setenv("KERYKEION_GEONAMES_CACHE_NAME", str(tmp_path / "cache"))
     lock_held = []
 
     def fake_geonames(self):

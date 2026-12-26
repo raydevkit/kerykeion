@@ -64,3 +64,4 @@ app/**/*.pyc
 .env.example
 
 CLAUDE.md
+.ephemeris/

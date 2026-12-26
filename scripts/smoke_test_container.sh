@@ -44,7 +44,7 @@ assert_startup_fails "$invalid_revision_container" --env API_KEY="$api_key" --en
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.source"}}' "$image") == "https://github.com/raydevkit/kerykeion" ]]
 [[ $(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.licenses"}}' "$image") == "AGPL-3.0" ]]
 
-docker run --detach --name "$running_container" --env API_KEY="$api_key" "$image" >/dev/null
+docker run --detach --name "$running_container" --network none --read-only --tmpfs /tmp --env API_KEY="$api_key" "$image" >/dev/null
 for _ in {1..30}; do
     if docker exec "$running_container" python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()" >/dev/null 2>&1; then
         break

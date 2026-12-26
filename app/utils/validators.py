@@ -90,12 +90,12 @@ def normalize_zodiac_type(zodiac_type: str) -> str:
         zodiac_type: Zodiac type (e.g., "Tropical", "Tropic", "Sidereal")
 
     Returns:
-        Normalized zodiac type: "Tropic" or "Sidereal"
+        Normalized zodiac type: "Tropical" or "Sidereal"
     """
     normalized = zodiac_type.lower().strip()
 
     if normalized in ["tropic", "tropical", "western"]:
-        return "Tropic"
+        return "Tropical"
     elif normalized in ["sidereal", "vedic"]:
         return "Sidereal"
     else:

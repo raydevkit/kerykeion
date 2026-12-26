@@ -17,7 +17,7 @@ def test_dockerfile_does_not_use_poetry_with_pep621_pyproject():
 def test_production_image_is_pinned_and_minimal():
     dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
 
-    assert dockerfile.count("python:3.11.15-slim-bookworm@sha256:") == 2
+    assert dockerfile.count("python:3.12-slim-bookworm@sha256:") == 2
     assert "pip install --no-cache-dir --require-hashes" in dockerfile
     assert "requirements.lock" in dockerfile
     assert "USER appuser" in dockerfile
@@ -37,9 +37,8 @@ def test_ci_verifies_the_lock_and_runs_the_production_image():
     assert "diff --unified requirements.lock" in workflow
     assert "load: true" in workflow
     assert "scripts/smoke_test_container.sh" in workflow
-    assert "github.event.pull_request.base.sha" in workflow
-    assert "scripts/run_regression_gate.sh pr" in workflow
-    assert "scripts/run_regression_gate.sh ancestor" in workflow
+    assert "poetry run pytest\n" in workflow
+    assert "poetry run python scripts/install_ephemeris.py" in workflow
 
 
 def test_publish_is_release_tag_only_and_waits_for_verification():

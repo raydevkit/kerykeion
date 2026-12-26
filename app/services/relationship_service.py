@@ -5,7 +5,7 @@ Handles relationship compatibility scoring based on synastry aspects.
 """
 
 from typing import Dict, Any, List
-from kerykeion import AstrologicalSubject
+from kerykeion.schemas import AstrologicalSubjectModel
 from app.services.kerykeion_service import get_synastry_aspects
 import logging
 
@@ -40,7 +40,7 @@ PLANET_WEIGHTS = {
 }
 
 
-def calculate_relationship_score(subject_one: AstrologicalSubject, subject_two: AstrologicalSubject) -> Dict[str, Any]:
+def calculate_relationship_score(subject_one: AstrologicalSubjectModel, subject_two: AstrologicalSubjectModel) -> Dict[str, Any]:
     """
     Calculate comprehensive relationship compatibility score.
 
@@ -200,7 +200,7 @@ def _get_compatibility_rating(percentage: float) -> str:
         return "Difficult - Major Challenges"
 
 
-def get_key_synastry_aspects(subject_one: AstrologicalSubject, subject_two: AstrologicalSubject,
+def get_key_synastry_aspects(subject_one: AstrologicalSubjectModel, subject_two: AstrologicalSubjectModel,
                              limit: int = 10) -> List[Dict[str, Any]]:
     """
     Get the most significant synastry aspects.
@@ -238,8 +238,8 @@ def get_key_synastry_aspects(subject_one: AstrologicalSubject, subject_two: Astr
     return scored_aspects[:limit]
 
 
-def analyze_relationship_strengths_weaknesses(subject_one: AstrologicalSubject,
-                                               subject_two: AstrologicalSubject) -> Dict[str, List[str]]:
+def analyze_relationship_strengths_weaknesses(subject_one: AstrologicalSubjectModel,
+                                               subject_two: AstrologicalSubjectModel) -> Dict[str, List[str]]:
     """
     Analyze relationship strengths and weaknesses.
 

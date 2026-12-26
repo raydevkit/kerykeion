@@ -9,14 +9,10 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from kerykeion import AstrologicalSubject
-from kerykeion.ephemeris_data_factory import EphemerisDataFactory
-from kerykeion.schemas.kr_literals import AstrologicalPoint
-from kerykeion.schemas.kr_models import ActiveAspect, TransitMomentModel
-from kerykeion.settings.config_constants import DEFAULT_ACTIVE_ASPECTS
-from kerykeion.transits_time_range_factory import TransitsTimeRangeFactory
+from kerykeion import EphemerisDataFactory, TransitsTimeRangeFactory
+from kerykeion.schemas import ActiveAspect, AstrologicalPoint, AstrologicalSubjectModel, TransitMomentModel
 
-from app.services.kerykeion_service import SWE_LOCK
+from app.services.kerykeion_service import ASPECT_OPTIONS, SWE_LOCK, check_ephemeris
 
 TRANSIT_PLANETS: List[AstrologicalPoint] = [
     "Sun",
@@ -34,7 +30,7 @@ TRANSIT_PLANETS: List[AstrologicalPoint] = [
 MAJOR_ASPECT_NAMES = frozenset({"conjunction", "opposition", "square", "trine", "sextile"})
 
 MAJOR_ACTIVE_ASPECTS: List[ActiveAspect] = [
-    aspect for aspect in DEFAULT_ACTIVE_ASPECTS if aspect["name"] in MAJOR_ASPECT_NAMES
+    aspect for aspect in ASPECT_OPTIONS["active_aspects"] if aspect["name"] in MAJOR_ASPECT_NAMES
 ]
 
 # Hourly sampling gives ~0.55° Moon resolution.
@@ -130,15 +126,14 @@ def _ephemeris_day_chunks(
 
 
 def calculate_transit_range(
-    natal: AstrologicalSubject,
+    natal: AstrologicalSubjectModel,
     start: Optional[date] = None,
     days: int = 7,
     tz_name: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Calculate collapsed major transit events for `natal` over `[start, start + days)`."""
-    natal_model = natal.model()
     start_date = start if start is not None else datetime.now(timezone.utc).date()
-    effective_tz_name = tz_name if tz_name is not None else natal_model.tz_str
+    effective_tz_name = tz_name if tz_name is not None else natal.tz_str
     tz = _resolve_timezone(effective_tz_name)
 
     start_utc = datetime(start_date.year, start_date.month, start_date.day, 0, 0, tzinfo=tz).astimezone(timezone.utc)
@@ -155,18 +150,21 @@ def calculate_transit_range(
                 end_datetime=chunk_end.replace(tzinfo=None),
                 step_type="hours",
                 step=SAMPLE_STEP_HOURS,
-                lat=natal_model.lat,
-                lng=natal_model.lng,
+                active_points=TRANSIT_PLANETS,
+                lat=natal.lat,
+                lng=natal.lng,
                 tz_str="Etc/UTC",
-                zodiac_type=natal_model.zodiac_type,
-                sidereal_mode=natal_model.sidereal_mode,
-                houses_system_identifier=natal_model.houses_system_identifier,
-                perspective_type=natal_model.perspective_type,
+                zodiac_type=natal.zodiac_type,
+                sidereal_mode=natal.sidereal_mode,
+                houses_system_identifier=natal.houses_system_identifier,
+                perspective_type=natal.perspective_type,
             )
-            ephemeris_points.extend(ephemeris_factory.get_ephemeris_data_as_astrological_subjects())
+            for point in ephemeris_factory.get_ephemeris_data_as_astrological_subjects():
+                check_ephemeris(point, TRANSIT_PLANETS)
+                ephemeris_points.append(point)
 
     transit_factory = TransitsTimeRangeFactory(
-        natal_chart=natal_model,
+        natal_chart=natal,
         ephemeris_data_points=ephemeris_points,
         active_points=TRANSIT_PLANETS,
         active_aspects=MAJOR_ACTIVE_ASPECTS,

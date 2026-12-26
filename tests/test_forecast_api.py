@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 import pytest
-import swisseph as swe
+import libephemeris as ephe
 
 from app.core.config import settings
 from app.main import app
@@ -28,11 +28,11 @@ SUBJECT = {
 def _julian(iso: str) -> float:
     moment = datetime.fromisoformat(iso).astimezone(timezone.utc)
     hours = moment.hour + moment.minute / 60 + (moment.second + moment.microsecond / 1e6) / 3600
-    return swe.julday(moment.year, moment.month, moment.day, hours)
+    return ephe.julday(moment.year, moment.month, moment.day, hours)
 
 
 def _longitude(jd: float, body: int) -> float:
-    return swe.calc_ut(jd, body)[0][0]
+    return ephe.calc_ut(jd, body)[0][0]
 
 
 def _angle(a: float, b: float) -> float:
@@ -50,7 +50,7 @@ def test_solar_return_finds_the_moment_the_sun_is_back_on_its_natal_degree():
     assert data["return_moment_local"].endswith("+02:00")
     natal_sun = data["natal_chart"]["sun"]["abs_pos"]
     # Independent check against the raw ephemeris: the Sun at the reported moment sits on the natal degree.
-    assert _angle(_longitude(_julian(data["return_moment_utc"]), swe.SUN), natal_sun) < 1 / 60
+    assert _angle(_longitude(_julian(data["return_moment_utc"]), ephe.SUN), natal_sun) < 1 / 60
     assert _angle(data["return_chart"]["sun"]["abs_pos"], natal_sun) < 1 / 3600
     assert data["return_chart"]["date"]["year"] == 2026
     assert data["return_chart"]["location"]["city"] == "Rome"
@@ -137,7 +137,7 @@ def test_progressions_return_progressed_positions_aspects_and_a_bi_wheel():
     birth = datetime(1990, 5, 15, 12, 30, tzinfo=timezone.utc)  # 14:30 in Rome, summer time
     assert 36 < (moment - birth).total_seconds() / 86400 < 37
     # The progressed Moon matches the raw ephemeris at the progressed moment.
-    assert _angle(data["progressed_chart"]["moon"]["abs_pos"], _longitude(_julian(data["progressed_moment_utc"]), swe.MOON)) < 0.01
+    assert _angle(data["progressed_chart"]["moon"]["abs_pos"], _longitude(_julian(data["progressed_moment_utc"]), ephe.MOON)) < 0.01
     assert data["natal_chart"]["sun"]["abs_pos"] != data["progressed_chart"]["sun"]["abs_pos"]
     assert data["aspects_to_natal"]
 
@@ -164,3 +164,11 @@ def test_progressions_refuse_a_target_before_birth():
 @pytest.mark.parametrize("path", ["/api/v1/return/solar", "/api/v1/progressions"])
 def test_forecast_endpoints_need_the_api_key(path):
     assert client.post(path, json={}).status_code == 401
+
+
+def test_historical_progression_uses_the_birth_zones_rounded_offset():
+    subject = dict(SUBJECT, year=1900, month=3, day=21, hour=0, minute=0, timezone="Europe/Madrid",
+                   city="Madrid", nation="ES", latitude=40.42, longitude=-3.7)
+    payload = {"subject": subject, "target_date": "2026-12-26"}
+    data = client.post("/api/v1/progressions", json=payload, headers=HEADERS).json()["data"]
+    assert data["progressed_chart"]["date"] == {"year": 1900, "month": 7, "day": 25, "hour": 18, "minute": 25}
