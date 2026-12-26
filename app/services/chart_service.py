@@ -57,8 +57,9 @@ def _drawer_svg(chart_type, first, second=None, *, theme, language, style, title
     )
     palette = THEMES[base] + (THEMES[theme] if theme != base else "")
     svg = drawer.generate_svg_string().replace("</style>", palette + "</style>", 1)
-    # The description repeats the birth date, time and place, and shared wheels only drop the title.
-    svg = re.sub(r"\s*<desc\b.*?</desc>", "", svg, count=1, flags=re.S).replace(" kerykeion-chart-desc", "", 1)
+    # v6 repeats the birth date, time and place in a description. The client drops only a bare <title> before sharing.
+    svg = re.sub(r"\s*<desc\b.*?</desc>", "", svg, count=1, flags=re.S)
+    svg = re.sub(r"\s*aria-labelledby='[^']*'", "", svg, count=1).replace("<title id='kerykeion-chart-title'>", "<title>", 1)
     # The client recolours the wheel by variable name and knows only the stroke, not v6's cusp shades.
     svg = MODERN_CUSP_INK.sub("var(--kerykeion-modern-stroke, #b0b0bf)", svg)
     return _hide_synastry_houses_and_times(svg) if hide_axes else svg

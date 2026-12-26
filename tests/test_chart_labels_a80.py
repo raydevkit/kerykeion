@@ -36,7 +36,8 @@ def test_a_shared_wheel_carries_no_name_or_birth_details(path):
     payload = dict(subject=first) if path.startswith("birth") else dict(subject_one=first, subject_two=SECOND)
     root = chart(path, "EN", **payload)
     title = root.find("{http://www.w3.org/2000/svg}title")
-    assert title is not None
+    assert title is not None and not title.attrib
+    assert "aria-labelledby" not in root.attrib
     root.remove(title)
     assert "var(--kerykeion-modern-cusp" not in ET.tostring(root, encoding="unicode")
     wheel = root.find(f".//*[@{KR}node='Full_Wheel']")
